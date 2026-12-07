@@ -1,4 +1,5 @@
 version = 1
+revision = 1
 requires-python = ">=3.13"
 
 [[package]]
@@ -276,6 +277,7 @@ source = { editable = "." }
 dependencies = [
     { name = "aiodns" },
     { name = "aiohttp" },
+    { name = "pycares" },
     { name = "python-whois" },
 ]
 
@@ -283,6 +285,7 @@ dependencies = [
 requires-dist = [
     { name = "aiodns", specifier = "~=3.2.0" },
     { name = "aiohttp", specifier = "~=3.11.14" },
+    { name = "pycares", specifier = ">=4,<5" },
     { name = "python-whois", specifier = "~=0.9.5" },
 ]
 
