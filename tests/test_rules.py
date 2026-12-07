@@ -177,3 +177,16 @@ async def test_aliases(score, profile):
 async def test_rossi_surname_is_not_russia(score):
     c = await score(bio='Карло Росси')
     assert c.risk_rating == 0
+
+
+@pytest.mark.parametrize('bio, hit', [
+    ('Living in Kazan, writing Go', True),
+    ('Живу в Москве', True),
+    ('Nizhny Novgorod based', True),
+    ('perm and color specialist', False),
+    ('Tula is a nice name', False),
+    ('Moving to St. Petersburg, Florida', False),
+])
+async def test_bio_mentions_unambiguous_city(score, bio, hit):
+    c = await score(bio=bio)
+    assert any(r.rule_id == 'bio.location' for r in c.triggered_rules) is hit
