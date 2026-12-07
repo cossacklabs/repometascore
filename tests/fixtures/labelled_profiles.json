@@ -59,6 +59,9 @@
     {"id": "neg-commits-one-russian-quote", "risky": false, "profile": {"commit_messages": ["fix parser", "add tests", "bump deps", "docs", "refactor", "ci", "lint", "types", "release", "Revert 'Исправлена ошибка в парсере'", "cleanup", "fix ci"]}},
     {"id": "neg-bio-ukrainian", "risky": false, "profile": {"bio": "Розробник з Києва, пишу на Go"}},
     {"id": "neg-flags-brazil-uruguay", "risky": false, "profile": {"bio": "software engineer 🇧🇷🇺🇾🇮🇹", "company": "🇧🇷🇺🇾"}},
+    {"id": "pos-ambiguous-location-with-russian-bio", "risky": true, "profile": {"location": "Tula", "bio": "Пишу бэкенд на Go, люблю тесты"}},
+    {"id": "pos-ambiguous-company-with-russian-bio", "risky": true, "profile": {"company": "MTS", "bio": "Пишу бэкенд на Go, люблю тесты"}},
+    {"id": "neg-ambiguous-location-with-weak-only", "risky": false, "profile": {"location": "Tula", "login": "rustacean"}},
     {"id": "pos-flags-russia-in-row", "risky": true, "profile": {"bio": "🇺🇦🇷🇺 dev", "location": "🇩🇪🇷🇺"}}
   ]
 }

@@ -12,14 +12,8 @@ KNOWN_WRONG = {
     # a medium signal alone is not enough; its weight waits for the decision model
     'pos-commits-russian-alone': 'weights',
     # false positives
-    'neg-moscow-idaho': 'PR-18',
-    'neg-tula-mexico': 'PR-18',
-    'neg-location-donetsk-ua': 'PR-18',
-    'neg-location-buy': 'PR-18',
-    'neg-company-aws-sns': 'PR-18',
-    'neg-company-major': 'PR-18',
-    'neg-company-pulse': 'PR-18',
-    'neg-bio-rbc': 'PR-18',
+    # needs a gazetteer to tell Moscow, Idaho from Moscow, Russia
+    'neg-moscow-idaho': 'gazetteer',
 }
 
 
