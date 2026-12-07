@@ -152,15 +152,12 @@ class AbstractAPI(ABC):
     async def request_limit_timeout_and_await(self, retry_num):
         await asyncio.sleep(self.request_limit_timeout(retry_num))
 
-    # will sleep current async flow on time
-    # based on retry number
-    # and random value between self.min_await
-    # and self.max_await
+    # Exponential backoff with jitter: the wait is at least `min_await`, doubles with
+    # every retry and is capped at `max_await`; jitter spreads concurrent retries.
+    # retry 1: [min, 2*min], retry 2: [2*min, 4*min], ... all capped at max_await.
     def request_limit_timeout(self, retry_num) -> float:
-        return random.uniform(
-            min(0.1 * retry_num, self.min_await),
-            min(0.8 * retry_num, self.max_await)
-        )
+        base = min(self.min_await * 2 ** (max(retry_num, 1) - 1), self.max_await)
+        return random.uniform(base, min(2 * base, self.max_await))
 
     def print(self, *args, verbose_level: int = 1, **kwargs):
         if self.verbose >= verbose_level:
