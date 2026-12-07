@@ -20,8 +20,9 @@ def captured(monkeypatch):
         pass
 
     class FakeRMS:
-        def __init__(self, config, git_tokens=None, verbose=0, twitter_enabled=None):
-            seen.update(config=config, git_tokens=git_tokens, twitter_enabled=twitter_enabled)
+        def __init__(self, config, git_tokens=None, verbose=0, twitter_enabled=None, http_cache_path=None):
+            seen.update(config=config, git_tokens=git_tokens, twitter_enabled=twitter_enabled,
+                        http_cache_path=http_cache_path)
             raise Stop
 
     monkeypatch.setattr(cli, 'RepoMetaScore', FakeRMS)
@@ -116,3 +117,8 @@ def test_new_output_file_is_owner_only(tmp_path):
     cli.write_private(str(path), 'x')
     assert path.read_text() == 'x'
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+
+
+async def test_cache_flag(captured):
+    assert (await captured('--cache', 'c.sqlite'))['http_cache_path'] == 'c.sqlite'
+    assert (await captured())['http_cache_path'] is None
