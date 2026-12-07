@@ -48,7 +48,6 @@ async def test_email_local_part_is_not_a_domain(score):
     assert c.risk_rating == 0
 
 
-@pytest.mark.xfail(strict=True, reason='overlapping triggers are counted twice, fixed by PR-17')
 async def test_overlapping_triggers_count_once(score):
     c = await score(location='Saint Petersburg')
     assert c.risk_rating == 1.0
@@ -190,3 +189,14 @@ async def test_rossi_surname_is_not_russia(score):
 async def test_bio_mentions_unambiguous_city(score, bio, hit):
     c = await score(bio=bio)
     assert any(r.rule_id == 'bio.location' for r in c.triggered_rules) is hit
+
+
+@pytest.mark.parametrize('profile, triggers', [
+    ({'location': 'Saint Petersburg'}, {'saint petersburg'}),
+    ({'location': 'Petersburg or Saint Petersburg'}, {'saint petersburg', 'petersburg'}),
+    ({'login': 'iamrussia'}, {'russia'}),
+    ({'email': 'x@yandex.ru'}, {'yandex', 'yandex.ru'}),
+])
+async def test_longest_match_per_span_is_kept(score, profile, triggers):
+    c = await score(**profile)
+    assert {r.trigger for r in c.triggered_rules} == triggers

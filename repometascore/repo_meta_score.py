@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
-from .domains import domain_matches, email_domain, url_host
+from .domains import domain_matches, email_domain, normalize_domain, url_host
 from .text import normalize_text, word_phrase
 from .request_manager import RequestManager
 from .risky_repo import Repo
@@ -57,6 +57,31 @@ class FailedScan:
         if output_type.lower() == "json":
             return {'repository': self.repo_url, 'error': self.error}
         return f"Failed to scan {self.repo_url}: {self.error}"
+
+
+def _spans(needle: str, haystack: str) -> List[Tuple[int, int]]:
+    """All (start, end) positions of needle in haystack, overlapping ones included."""
+    spans = []
+    start = haystack.find(needle)
+    while start != -1:
+        spans.append((start, start + len(needle)))
+        start = haystack.find(needle, start + 1)
+    return spans
+
+
+def _drop_overlapped(matches: List[Tuple[Dict, str, List[Tuple[int, int]]]]) -> List[Tuple[Dict, str]]:
+    """Keep the longest match per span: 'petersburg' is dropped when every place it matched
+    is inside a match of 'saint petersburg'. matches: (rule, trigger, spans) in one string."""
+    result = []
+    for rule, trigger, spans in matches:
+        covered = all(
+            any(o_start <= start and end <= o_end and (o_end - o_start) > (end - start)
+                for _, _, other_spans in matches for o_start, o_end in other_spans)
+            for start, end in spans
+        )
+        if not covered:
+            result.append((rule, trigger))
+    return result
 
 
 class RepoMetaScore:
@@ -351,33 +376,27 @@ class RepoMetaScore:
     # and are skipped here.
     async def __check_field_rules_full_phrase(self, value, field) -> List[TriggeredRule]:
         value_phrase = word_phrase(value)
-        trig_rule_list: List[TriggeredRule] = []
-        if not value_phrase:
-            return trig_rule_list
-        for rule in field['rules']:
-            if rule.get('match') == 'domain':
-                continue
-            for trigger in rule['triggers']:
-                if trigger != trigger.strip():
+        matches = []
+        if value_phrase:
+            for rule in field['rules']:
+                if rule.get('match') == 'domain':
                     continue
-                trigger_phrase = word_phrase(trigger)
-                if trigger_phrase and trigger_phrase in value_phrase:
-                    trig_rule = TriggeredRule(
-                        field_name=field['name'],
-                        type_verbal=rule['type'],
-                        trigger=trigger,
-                        value=value,
-                        risk_value=rule['risk_value'],
-                        rule_id=rule.get('id')
-                    )
-                    trig_rule_list.append(trig_rule)
-        return trig_rule_list
+                for trigger in rule['triggers']:
+                    if trigger != trigger.strip():
+                        continue
+                    trigger_phrase = word_phrase(trigger)
+                    if trigger_phrase:
+                        spans = _spans(trigger_phrase, value_phrase)
+                        if spans:
+                            matches.append((rule, trigger, spans))
+        return [self.__triggered(field, rule, trigger, value) for rule, trigger in _drop_overlapped(matches)]
 
     # Substring matching; rules with "match": "word" are matched by whole words instead.
     async def __check_field_rules_substr(self, value, field) -> List[TriggeredRule]:
         value_normalized = normalize_text(value)
         value_phrase = word_phrase(value)
-        trig_rule_list: List[TriggeredRule] = []
+        # word and substring matches are positions in different strings: dedupe each on its own
+        word_matches, text_matches = [], []
         for rule in field['rules']:
             if rule.get('match') == 'domain':
                 continue
@@ -385,20 +404,26 @@ class RepoMetaScore:
             for trigger in rule['triggers']:
                 if by_word:
                     trigger_phrase = word_phrase(trigger)
-                    found = bool(trigger_phrase) and trigger_phrase in value_phrase
+                    spans = _spans(trigger_phrase, value_phrase) if trigger_phrase else []
+                    if spans:
+                        word_matches.append((rule, trigger, spans))
                 else:
-                    found = normalize_text(trigger) in value_normalized
-                if found:
-                    trig_rule = TriggeredRule(
-                        field_name=field['name'],
-                        type_verbal=rule['type'],
-                        trigger=trigger,
-                        value=value,
-                        risk_value=rule['risk_value'],
-                        rule_id=rule.get('id')
-                    )
-                    trig_rule_list.append(trig_rule)
-        return trig_rule_list
+                    spans = _spans(normalize_text(trigger), value_normalized)
+                    if spans:
+                        text_matches.append((rule, trigger, spans))
+        return [self.__triggered(field, rule, trigger, value)
+                for rule, trigger in _drop_overlapped(text_matches) + _drop_overlapped(word_matches)]
+
+    @staticmethod
+    def __triggered(field, rule, trigger, value) -> TriggeredRule:
+        return TriggeredRule(
+            field_name=field['name'],
+            type_verbal=rule['type'],
+            trigger=trigger,
+            value=value,
+            risk_value=rule['risk_value'],
+            rule_id=rule.get('id')
+        )
 
     # Rules with "match": "domain" list domains and zones ('ru', 'yandex.ru', 'рф'); a trigger
     # matches the domain itself and its subdomains, whole labels only, punycode or not.
@@ -421,7 +446,10 @@ class RepoMetaScore:
                         risk_value=rule['risk_value'],
                         rule_id=rule.get('id')
                     ))
-        return trig_rule_list
+        # keep the most specific match: 'yandex.ru' covers the zone 'ru'
+        names = [normalize_domain(t.trigger) for t in trig_rule_list]
+        return [t for t, name in zip(trig_rule_list, names)
+                if not any(other != name and other.endswith('.' + name) for other in names)]
 
     def print(self, *args, verbose_level: int = 1, **kwargs):
         if self.verbose >= verbose_level:
