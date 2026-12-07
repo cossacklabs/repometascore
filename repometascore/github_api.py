@@ -370,22 +370,29 @@ class GithubAPI(AbstractAPI):
     # get user profile information
     # expected data
     # https://docs.github.com/en/rest/users/users#get-a-user
+    # Cached for the run: a user who contributes to several scanned repositories
+    # is fetched once. GitHub logins are case-insensitive, so is the key.
     async def get_user_profile_info(self, user_url) -> Dict:
-        try:
-            profile_info_resp = await self.request(
-                method=HTTP_METHOD.GET,
-                url=user_url,
-            )
-            profile_info = await profile_info_resp.json()
-        except PageNotFound:
-            return {}
-        return profile_info
+        async def fetch():
+            try:
+                profile_info_resp = await self.request(
+                    method=HTTP_METHOD.GET,
+                    url=user_url,
+                )
+                return await profile_info_resp.json()
+            except PageNotFound:
+                return {}
+        return await self.cached_call(('profile', user_url.lower()), fetch, timeout=self.allowed_time_to_wait)
 
     # get companies (organizations) list of specific user
     # get companies (organizations) list of specific user
     # expected data
     # https://docs.github.com/en/rest/orgs/orgs#list-organizations-for-a-user
     async def get_user_companies_info(self, user_url) -> List[Dict]:
+        return await self.cached_call(('orgs', user_url.lower()), lambda: self.__fetch_user_companies(user_url),
+                                      timeout=self.allowed_time_to_wait)
+
+    async def __fetch_user_companies(self, user_url) -> List[Dict]:
         # GitHub returns 30 organizations per page by default
         per_page = 100
         page_num = 1

@@ -1,9 +1,12 @@
-"""Requests in flight are bounded."""
+"""Requests in flight are bounded, and profiles are fetched once per run."""
 import asyncio
+import re
+
+from aioresponses import aioresponses
 
 from repometascore.github_api import GithubAPI
 from tests.conftest import FakeResponse, FakeSession
-from tests.test_scan import API
+from tests.test_scan import API, REPO, mock_repo, scanner  # noqa: F401 (fixture)
 
 
 class SlowResponse(FakeResponse):
@@ -38,3 +41,19 @@ async def test_backoff_does_not_hold_a_slot(no_backoff):
     good = await api.request('GET', f'{API}/good', auth_check=True)
     assert good.status == 200
     await asyncio.gather(bad, return_exceptions=True)
+
+
+async def test_profile_is_fetched_once_for_several_repositories(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'bob': {'location': 'Berlin'}})
+        other = 'acme/other'
+        m.get(re.compile(rf'{API}/repos/{other}/contributors\b.*'),
+              payload=[{'login': 'bob', 'url': f'{API}/users/bob', 'type': 'User', 'contributions': 1}], repeat=True)
+        m.get(f'{API}/repos/{other}/stats/contributors', payload=[], repeat=True)
+        m.get(re.compile(rf'{API}/repos/{other}/commits\?.*'), payload=[], repeat=True)
+        results = await scanner.scan_repos([f'https://github.com/{REPO}', f'https://github.com/{other}'])
+        profile_calls = [k for k in m.requests if str(k[1]) == f'{API}/users/bob']
+        orgs_calls = [k for k in m.requests if str(k[1]).startswith(f'{API}/users/bob/orgs')]
+    assert all(ok for ok, _ in results)
+    assert sum(len(m.requests[k]) for k in profile_calls) == 1
+    assert sum(len(m.requests[k]) for k in orgs_calls) == 1
