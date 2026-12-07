@@ -128,3 +128,23 @@ async def test_user_orgs_are_paginated_and_missing_orgs_skipped(scanner):
     [bob] = repo.contributors_list
     assert bob.errors == []
     assert 'Moscow, Russia' in bob.location  # location of the org on page 2
+
+
+async def test_empty_repository_scans_to_zero(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
+        m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'), status=204, repeat=True)
+        m.get(f'{API}/repos/{REPO}/stats/contributors', status=204, repeat=True)
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True
+    assert repo.contributors_count == 0 and repo.get_errors() == []
+
+
+async def test_repository_blocked_for_legal_reasons_fails_scan(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
+        m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'), status=451, payload={}, repeat=True)
+        [(ok, result)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is False
+    assert result.error.startswith('PageNotFound: Unavailable for legal reasons')
+

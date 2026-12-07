@@ -62,6 +62,8 @@ class GithubAPI(AbstractAPI):
             self.UNPREDICTED_RESPONSE_HANDLER_INDEX: self.handle_unpredicted_response,
             # correct OK response
             200: self.handle_response_200,
+            # no content: e.g. contributors of an empty repository
+            204: self.handle_response_200,
             # occurred during a high load of GitHub API and
             # returned the correct result in case of repeating the same request
             202: self.handle_response_202,
@@ -71,6 +73,10 @@ class GithubAPI(AbstractAPI):
             403: self.handle_response_403,
             # occurred in case of incorrect URL or deleted GitHub page
             404: self.handle_response_404,
+            # returned for commits of an empty repository
+            409: self.handle_response_409,
+            # repository blocked for legal reasons (e.g. DMCA takedown)
+            451: self.handle_response_451,
             # occurred rarely when exceeding the primary token rate limit
             429: self.handle_response_429,
             # occurred during a high load of GitHub API and
@@ -160,6 +166,21 @@ class GithubAPI(AbstractAPI):
             return result
         await self.handle_unpredicted_response(resp=resp, **kwargs)
         return False
+
+    # empty repository: accept the response, the getters turn it into an empty list
+    async def handle_response_409(self, **kwargs):
+        return False
+
+    async def handle_response_451(self, url, resp, **kwargs):
+        raise PageNotFound(f"Unavailable for legal reasons: {url}")
+
+    # list body of a response; 204 (no content) and 409 (empty repository) have none
+    @staticmethod
+    async def _json_list(resp) -> List:
+        if resp.status in (204, 409):
+            return []
+        body = await resp.json()
+        return body if isinstance(body, list) else []
 
     # occurred in case of incorrect URL or deleted GitHub page
     async def handle_response_404(self, url, resp, **kwargs):
@@ -286,7 +307,7 @@ class GithubAPI(AbstractAPI):
                 url=f"https://api.github.com/repos/{repo_author}/{repo_name}/contributors",
                 params=params,
             )
-            response_json = await response.json()
+            response_json = await self._json_list(response)
             if len(response_json) == 0:
                 break
             contributors_json += response_json
@@ -303,8 +324,7 @@ class GithubAPI(AbstractAPI):
             method=HTTP_METHOD.GET,
             url=f"https://api.github.com/repos/{repo_author}/{repo_name}/stats/contributors",
         )
-        contributors_json = await contributors_resp.json()
-        return contributors_json
+        return await self._json_list(contributors_resp)
 
     # get commit by author login
     # returns only one commit
@@ -321,8 +341,7 @@ class GithubAPI(AbstractAPI):
             url=f"https://api.github.com/repos/{repo_author}/{repo_name}/commits",
             params=params,
         )
-        commit_info = await commit_info_resp.json()
-        return commit_info
+        return await self._json_list(commit_info_resp)
 
     # get user profile information
     # expected data
@@ -353,7 +372,7 @@ class GithubAPI(AbstractAPI):
                 url=user_url + "/orgs",
                 params={'per_page': per_page, 'page': page_num},
             )
-            page = await companies_resp.json()
+            page = await self._json_list(companies_resp)
             companies += page
             if len(page) < per_page:
                 break
