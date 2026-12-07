@@ -2,7 +2,7 @@ import asyncio
 from typing import List, Dict, Set, Tuple
 from urllib.parse import urlparse
 
-from .domain_info import DomainInfo
+from .domains import url_host
 from .github_api import GithubAPI
 from .request_manager import RequestManager
 from .text import normalize_text
@@ -46,9 +46,6 @@ class Contributor:
     errors: List[str]
 
     # ignored domains for getting domain info method
-    __ignored_domains: Tuple = (
-        'about.me', 'linkedin.com', 'twitter.com', 'x.com', 'github.com', 'github.io', 'facebook.com'
-    )
     TWITTER_HOSTS: Tuple = ('twitter.com', 'mobile.twitter.com', 'x.com')
 
     def __init__(self, input_dict=None):
@@ -168,7 +165,7 @@ class Contributor:
             await self.fill_with_profile_info(request_manager.github_api)
         except Exception as exception:
             self.add_error('profile', exception)
-        blog_domain: str = request_manager.domain_info.get_domain(self.blog)
+        blog_domain: str = url_host(self.blog)
         # a Twitter profile given as the blog: take the username from it
         if blog_domain in self.TWITTER_HOSTS:
             twitter_username = self.twitter_username_from_url(self.blog)
@@ -179,7 +176,6 @@ class Contributor:
             'commits': self.fill_with_commits_info(repo_author, repo_name, request_manager.github_api),
             'organizations': self.fill_with_companies_info(request_manager.github_api),
             'twitter': self.fill_with_twitter_info(request_manager.twitter_api),
-            'blog': self.fill_with_blog_url_info(request_manager.domain_info),
         }
         # one failing source must not discard what the others collected
         results = await asyncio.gather(*sources.values(), return_exceptions=True)
@@ -267,18 +263,6 @@ class Contributor:
             self.add_value(add_dict)
         return
 
-    async def fill_with_blog_url_info(self, domain_info: DomainInfo):
-        if not (isinstance(self.blog, str) and self.blog):
-            return
-        blog_domain = domain_info.get_domain(self.blog)
-        # "linkedin.com" matches "linkedin.com" and "many.sub.domains.linkedin.com",
-        # but not "linkedin.com.fishingservice.com" or "notlinkedin.com"
-        if blog_domain in self.__ignored_domains or \
-                blog_domain.endswith(tuple('.' + domain for domain in self.__ignored_domains)):
-            return
-        blog_url_location_info = await domain_info.get_domain_info(self.blog)
-        self.location.update(blog_url_location_info['location'])
-
     def get_json(self) -> Dict:
         result = self.__dict__.copy()
 
@@ -287,7 +271,6 @@ class Contributor:
         result['location'] = list(self.location)
         result['bio'] = list(self.bio)
         result['twitter_username'] = list(self.twitter_username)
-        result.pop('_Contributor__ignored_domains', None)
         # message texts are only an input for rules; they can be long and quote other people
         result.pop('commit_messages', None)
 

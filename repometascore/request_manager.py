@@ -3,7 +3,6 @@ from typing import Dict
 
 import aiohttp
 
-from .domain_info import DomainInfo
 from .github_api import GithubAPI
 from .twitter_api import TwitterAPI
 
@@ -11,7 +10,6 @@ from .twitter_api import TwitterAPI
 class RequestManager:
     github_api: GithubAPI
     twitter_api: TwitterAPI
-    domain_info: DomainInfo
     __session: aiohttp.ClientSession
 
     def __init__(self, config: Dict = None, verbose: int = 0):
@@ -23,7 +21,6 @@ class RequestManager:
 
         self.github_api = GithubAPI(session=self.__session, config=config, verbose=verbose)
         self.twitter_api = TwitterAPI(session=self.__session, config=config, verbose=verbose)
-        self.domain_info = DomainInfo(session=self.__session, verbose=verbose)
 
         return
 

@@ -30,6 +30,9 @@ def test_email_domain(email, domain):
     ('https://www.Example.ru/blog', 'example.ru'),
     ('someone.ru', 'someone.ru'),
     ('http://xn--e1afmkfd.xn--p1ai/', 'пример.рф'),
+    ('http://www.example.com.:8080/x', 'example.com'),
+    ('', ''),
+    (None, ''),
 ])
 def test_url_host(url, host):
     assert url_host(url) == host

@@ -32,20 +32,6 @@ def test_parse_repo_url_rejects(url):
 
 
 from repometascore.contributor import Contributor  # noqa: E402
-from repometascore.domain_info import DomainInfo  # noqa: E402
-
-
-@pytest.mark.parametrize('url, domain', [
-    ('https://example.com/blog', 'example.com'),
-    ('example.com/blog', 'example.com'),
-    ('www.Example.COM', 'example.com'),
-    ('http://www.example.com.:8080/x', 'example.com'),
-    ('user@mail.example.org', 'mail.example.org'),
-    ('', ''),
-    (None, ''),
-])
-def test_get_domain(url, domain):
-    assert DomainInfo.get_domain(url) == domain
 
 
 @pytest.mark.parametrize('url, username', [
@@ -58,28 +44,3 @@ def test_get_domain(url, domain):
 ])
 def test_twitter_username_from_url(url, username):
     assert Contributor.twitter_username_from_url(url) == username
-
-
-class RecordingDomainInfo:
-    get_domain = staticmethod(DomainInfo.get_domain)
-
-    def __init__(self):
-        self.looked_up = []
-
-    async def get_domain_info(self, url):
-        self.looked_up.append(url)
-        return {'location': []}
-
-
-@pytest.mark.parametrize('blog, looked_up', [
-    ('https://linkedin.com/in/someone', False),
-    ('https://ru.linkedin.com/in/someone', False),
-    ('someone.github.io', False),
-    ('https://notlinkedin.com', True),
-    ('https://linkedin.com.example.org', True),
-])
-async def test_ignored_blog_domains_match_whole_labels(blog, looked_up):
-    contributor = Contributor({'blog': blog})
-    domain_info = RecordingDomainInfo()
-    await contributor.fill_with_blog_url_info(domain_info)
-    assert bool(domain_info.looked_up) is looked_up
