@@ -152,6 +152,16 @@ class Repo:
             elif verbose_level >= 2:
                 return self.__get_full_report()
 
+    # "login: source: error" for every contributor whose data could not be fully collected
+    def get_errors(self) -> List[str]:
+        return [f"{c.login}: {error}" for c in self.contributors_list for error in c.errors]
+
+    def __get_incomplete_warning(self) -> List[str]:
+        incomplete = sum(1 for c in self.contributors_list if c.errors)
+        if not incomplete:
+            return []
+        return [f"Warning: data for {incomplete} contributor(s) is incomplete, the score may be too low."]
+
     def __get_commits_ratio(self) -> float:
         if self.commits <= 0:
             return 0
@@ -209,7 +219,7 @@ class Repo:
             f"Results of scanning https://github.com/{self.repo_author}/{self.repo_name}:",
             f"Risky score: {risky_score}%",
             f"{verbal_score} risk factor."
-        ]
+        ] + self.__get_incomplete_warning()
         return "\n".join(result)
 
     # Print short human-readable report
@@ -231,6 +241,7 @@ class Repo:
         result.append(f"{self.risky_contributors_count}/{self.contributors_count} contributors are risky")
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
+        result.extend(self.__get_incomplete_warning())
         return "\n".join(result)
 
     # Print Full Human-Readable report
@@ -253,7 +264,8 @@ class Repo:
         result = {
             'repository': f"https://github.com/{self.repo_author}/{self.repo_name}",
             'risky_score': risky_score,
-            'verbal_score': verbal_score
+            'verbal_score': verbal_score,
+            'errors': self.get_errors(),
         }
         return result
 
@@ -263,6 +275,7 @@ class Repo:
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
+        result['errors'] = self.get_errors()
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
@@ -275,6 +288,7 @@ class Repo:
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
+        result['errors'] = self.get_errors()
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
 
@@ -291,6 +305,7 @@ class Repo:
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
+        result['errors'] = self.get_errors()
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
 

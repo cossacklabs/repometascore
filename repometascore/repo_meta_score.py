@@ -96,7 +96,13 @@ class RepoMetaScore:
         return contributors
 
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):
-        contributor = await contributor.fill_with_info(repo_scan.repo_author, repo_scan.repo_name, self.request_manager)
+        try:
+            contributor = await contributor.fill_with_info(
+                repo_scan.repo_author, repo_scan.repo_name, self.request_manager
+            )
+        except Exception as exception:
+            # keep scanning the other contributors; rules still run on the partial data
+            contributor.add_error('contributor', exception)
         contributor = await self.__check_contributor(contributor)
         if contributor.risk_rating <= repo_scan.risk_boundary_value + 3:
             # TODO additional info from github repo
