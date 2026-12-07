@@ -51,6 +51,9 @@ class Repo:
     # profile of the owner checked by the rules when the owner is not a contributor
     # (always the case for organizations); None otherwise
     owner_profile: Contributor
+    # a risky owner controls what is merged and released, however little code it wrote:
+    # the score is at least this much then (0.8 is "High"); 0 turns the floor off
+    risky_owner_min_score: float
 
     # Provide
     def __init__(self, repo_author, repo_name, config: Dict = None):
@@ -78,6 +81,7 @@ class Repo:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
         self.recency_half_life_weeks = config.get('recency_half_life_weeks', 0)
+        self.risky_owner_min_score = config.get('risky_owner_min_score', 0.8)
         return
 
     SECONDS_PER_WEEK = 7 * 24 * 3600
@@ -274,6 +278,7 @@ class Repo:
             'components': components,
             'mean': round(statistics.mean(components.values()), 4) if components else 0,
             'owner_multiplier': 1.5 if self.risky_author else 1.0,
+            'owner_min_score': self.risky_owner_min_score if self.risky_author else 0,
         }
 
     def get_rules_summary(self) -> Dict[str, int]:
@@ -302,7 +307,7 @@ class Repo:
         # This operation can bring us to 100+ percentage
         # Thus we need to get minimum of our score and 100 percents
         if self.risky_author:
-            risky_score *= 1.5
+            risky_score = max(risky_score * 1.5, self.risky_owner_min_score)
 
         risky_score *= 100
         risky_score = round(risky_score, 2)
@@ -347,7 +352,11 @@ class Repo:
         result.append(f"{self.risky_contributors_count}/{self.contributors_count} contributors are risky")
         breakdown = self.get_score_breakdown()
         parts = ', '.join(f"{name} {value}" for name, value in breakdown['components'].items())
-        result.append(f"Score = mean({parts}) x owner {breakdown['owner_multiplier']}")
+        formula = f"Score = mean({parts}) x owner {breakdown['owner_multiplier']}"
+        if breakdown['owner_min_score']:
+            formula = f"Score = max(mean({parts}) x owner {breakdown['owner_multiplier']}, " \
+                      f"risky owner minimum {breakdown['owner_min_score']})"
+        result.append(formula)
         rules = self.get_rules_summary()
         if rules:
             result.append("Rules behind risky contributors: " +

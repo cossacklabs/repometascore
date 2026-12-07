@@ -238,7 +238,7 @@ async def test_output_explains_the_score(scanner):
     out = repo.get_verbose_output(verbose_level=1, output_type='json')
     assert out['score_breakdown'] == {
         'components': {'commits_ratio': 0.5, 'delta_ratio': 0.5, 'contributors_ratio': 0.5},
-        'mean': 0.5, 'owner_multiplier': 1.0,
+        'mean': 0.5, 'owner_multiplier': 1.0, 'owner_min_score': 0,
     }
     assert out['rules_summary'] == {'location.strong': 1}
     human = repo.get_verbose_output(verbose_level=1, output_type='human')
@@ -331,3 +331,14 @@ async def test_owner_that_is_a_contributor_is_not_fetched_twice(scanner):
         mock_repo(m, {'acme': {'location': 'Berlin'}})
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert repo.owner_profile is None
+
+
+async def test_risky_owner_sets_a_minimum_score(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/users/acme', payload={**user('acme'), 'type': 'Organization', 'location': 'Moscow'})
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    out = repo.get_verbose_output(verbose_level=1, output_type='json')
+    assert out['risky_score'] == 80.0 and out['verbal_score'] == 'High'
+    assert out['score_breakdown']['owner_min_score'] == 0.8
+    assert 'risky owner minimum 0.8' in repo.get_verbose_output(verbose_level=1, output_type='human')
