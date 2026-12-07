@@ -325,21 +325,11 @@ class Contributor:
     async def fill_with_twitter_info(self, twitter_api: TwitterAPI):
         if not isinstance(self.twitter_username, Set):
             return
-        for twitter_username in self.twitter_username:
+        for twitter_username in sorted(self.twitter_username):
+            # {} when the account does not exist or X lookups are off
             twitter_info = await twitter_api.get_twitter_account_info(twitter_username)
-            try:
-                add_dict = {
-                    'name': twitter_info['data']['user']['result']['legacy']['name'],
-                    'location': twitter_info['data']['user']['result']['legacy']['location'],
-                    'bio': twitter_info['data']['user']['result']['legacy']['description']
-                }
-            except KeyError:
-                # Current twitter account does not exists
-                # Example: https://twitter.com/1anisim
-                # Response example:
-                # { "data" : {} }
-                continue
-            self.add_value(add_dict, source='twitter')
+            if twitter_info:
+                self.add_value(twitter_info, source='twitter')
         return
 
     def get_json(self, include_pii: bool = True) -> Dict:

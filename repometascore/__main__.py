@@ -57,7 +57,8 @@ async def main():
                         help='clone the repository without file contents (git needed) to read the time zones '
                              'of all commits; off by default')
     parser.add_argument('--twitter', action='store_true',
-                        help='also look up Twitter profiles (unofficial API, may not work); off by default')
+                        help='also read X (Twitter) profiles with the official X API; needs a bearer token in '
+                             'TWITTER_BEARER_TOKEN or twitter_bearer_token; off by default')
     args = parser.parse_args()
 
     git_tokens = []

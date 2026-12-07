@@ -11,6 +11,7 @@
     "risky_owner_min_score": {"type": "number", "minimum": 0, "maximum": 1},
     "git_tokens": {"type": "array", "items": {"type": "string"}},
     "twitter_enabled": {"type": "boolean"},
+    "twitter_bearer_token": {"type": "string", "description": "X API v2 bearer token; TWITTER_BEARER_TOKEN is used when empty"},
     "sanctions_snapshot": {"type": "string", "description": "path to a sanctions snapshot; empty turns the check off"},
     "clone_history": {"type": "boolean"},
     "social_lookups": {"type": "boolean"},
