@@ -2270,7 +2270,13 @@
           "id": "emails.considerable",
           "match": "domain",
           "triggers": [
-            "ru"
+            "ru",
+            "рф",
+            "рус",
+            "москва",
+            "moscow",
+            "tatar",
+            "дети"
           ],
           "type": "Considerable",
           "risk_value": 1.0

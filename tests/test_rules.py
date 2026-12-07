@@ -110,3 +110,10 @@ async def test_domain_rule_on_blog(score_with, blog, hit):
 async def test_domain_rule_is_not_matched_as_text(score_with):
     c = await score_with([{'name': 'location', 'rules': [ZONE_RULE]}], location='ru')
     assert c.triggered_rules == []
+
+
+@pytest.mark.parametrize('email', ['x@пример.рф', 'x@xn--e1afmkfd.xn--p1ai', 'x@site.москва', 'x@site.moscow',
+                                   'x@site.tatar', 'x@сайт.рус', 'x@сайт.дети'])
+async def test_russian_zones_in_email(score, email):
+    c = await score(email=email)
+    assert c.risk_rating >= 1.0
