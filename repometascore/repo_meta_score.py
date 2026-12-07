@@ -198,6 +198,11 @@ class RepoMetaScore:
                 await self.__check_contributor_blog(contributor, field, RULES_CHECK_MODE.SUB_STR)
             elif field['name'].lower() == 'bio':
                 await self.__check_contributor_bio(contributor, field, RULES_CHECK_MODE.SUB_STR)
+        # score once, with the caps from the config
+        contributor.update_risk_rating(
+            weak_cap=self.config.get('weak_risk_cap', 0.5),
+            field_cap=self.config.get('field_risk_cap', 1.0),
+        )
         return contributor
 
     async def __check_contributor_login(

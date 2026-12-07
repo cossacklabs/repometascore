@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from .domain_info import DomainInfo
 from .github_api import GithubAPI
 from .request_manager import RequestManager
+from .text import normalize_text
 from .triggered_rule import TriggeredRule
 from .twitter_api import TwitterAPI
 
@@ -286,5 +287,31 @@ class Contributor:
 
     def add_triggered_rules(self, triggered_rules: List[TriggeredRule]):
         self.triggered_rules.extend(triggered_rules)
-        for triggered_rule in triggered_rules:
-            self.risk_rating += triggered_rule.risk_value
+        self.update_risk_rating()
+
+    # risk_rating from the triggered rules:
+    # - the same trigger in the same field counts once, however many values or sources had it
+    #   (e.g. 'Moscow' in the profile and in an organization's location);
+    # - weak hits (risk_value below weak_cap) add up to at most weak_cap, so weak evidence
+    #   alone never makes a contributor risky;
+    # - other hits add up per field to at most field_cap, so one noisy field cannot outweigh
+    #   evidence from several fields; a medium hit (between weak_cap and the risk boundary)
+    #   needs evidence from another field. Negative risk values are always added.
+    def update_risk_rating(self, weak_cap: float = 0.5, field_cap: float = 1.0):
+        seen = set()
+        weak = negative = 0.0
+        per_field = {}
+        for rule in self.triggered_rules:
+            key = (rule.field_name, rule.rule_id, normalize_text(rule.trigger))
+            if key in seen:
+                continue
+            seen.add(key)
+            if rule.risk_value < 0:
+                negative += rule.risk_value
+            elif rule.risk_value < weak_cap:
+                weak += rule.risk_value
+            else:
+                per_field[rule.field_name] = per_field.get(rule.field_name, 0.0) + rule.risk_value
+        self.risk_rating = round(
+            sum(min(total, field_cap) for total in per_field.values()) + min(weak, weak_cap) + negative, 6
+        )

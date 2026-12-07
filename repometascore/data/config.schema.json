@@ -5,6 +5,8 @@
   "required": ["fields"],
   "properties": {
     "risk_boundary_value": {"type": "number", "minimum": 0},
+    "weak_risk_cap": {"type": "number", "minimum": 0},
+    "field_risk_cap": {"type": "number", "minimum": 0},
     "git_tokens": {"type": "array", "items": {"type": "string"}},
     "twitter_enabled": {"type": "boolean"},
     "request_max_retries": {"type": "integer", "minimum": 0},
