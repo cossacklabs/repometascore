@@ -45,6 +45,8 @@ async def main():
                         git_tokens.append(line.strip())
         except FileNotFoundError:
             raise Exception("Wrong token file has been provided!")
+    elif os.environ.get('GITHUB_TOKEN'):
+        git_tokens.append(os.environ['GITHUB_TOKEN'].strip())
 
     if args.urlfile:
         try:
@@ -57,7 +59,7 @@ async def main():
         except FileNotFoundError:
             raise Exception("Wrong file with urls has been provided!")
 
-    # pass tokens only when a token file was given, so git_tokens from the config are not wiped
+    # pass tokens only when given via --tokenfile or GITHUB_TOKEN, so git_tokens from the config are not wiped
     risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens or None, verbose=args.verbose,
                                       twitter_enabled=True if args.twitter else None)
 
