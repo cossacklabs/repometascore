@@ -256,9 +256,10 @@ class Contributor:
         if not (isinstance(self.blog, str) and self.blog):
             return
         blog_domain = domain_info.get_domain(self.blog)
-        # "linkedin.com" in "many.sub.domains.linkedin.com"
-        # but not "linkedin.com" in "linkedin.com.fishingservice.com"
-        if blog_domain.endswith(self.__ignored_domains):
+        # "linkedin.com" matches "linkedin.com" and "many.sub.domains.linkedin.com",
+        # but not "linkedin.com.fishingservice.com" or "notlinkedin.com"
+        if blog_domain in self.__ignored_domains or \
+                blog_domain.endswith(tuple('.' + domain for domain in self.__ignored_domains)):
             return
         blog_url_location_info = await domain_info.get_domain_info(self.blog)
         self.location.update(blog_url_location_info['location'])
