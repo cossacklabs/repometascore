@@ -58,3 +58,9 @@ async def test_overlapping_triggers_count_once(score):
 async def test_weak_hits_alone_stay_below_threshold(score, default_config):
     c = await score(login='rustacean')
     assert 0 < c.risk_rating < default_config['risk_boundary_value']
+
+
+async def test_triggered_rule_carries_rule_id(score):
+    c = await score(location='Moscow, Russia')
+    assert {r.rule_id for r in c.triggered_rules} == {'location.strong'}
+    assert c.get_json()['triggered_rules'][0]['rule_id'] == 'location.strong'

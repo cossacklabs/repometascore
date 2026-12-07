@@ -352,7 +352,8 @@ class RepoMetaScore:
                         type_verbal=rule['type'],
                         trigger=trigger,
                         value=value,
-                        risk_value=rule['risk_value']
+                        risk_value=rule['risk_value'],
+                        rule_id=rule.get('id')
                     )
                     trig_rule_list.append(trig_rule)
         return trig_rule_list
@@ -367,7 +368,8 @@ class RepoMetaScore:
                         type_verbal=rule['type'],
                         trigger=trigger,
                         value=value,
-                        risk_value=rule['risk_value']
+                        risk_value=rule['risk_value'],
+                        rule_id=rule.get('id')
                     )
                     trig_rule_list.append(trig_rule)
         return trig_rule_list

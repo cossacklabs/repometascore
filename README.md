@@ -111,6 +111,7 @@ Variables that are used in the config file:
 ### Rules
 | Variable     | Type        | Description                                                                                                                                                                                           | 
 |--------------|-------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `id`         | `str`       | Stable rule id, `<field>.<name>` (e.g. `location.strong`). Shown as `rule_id` for every triggered rule in JSON output. |
 | `triggers`   | `List[str]` | Currently this is a list of strings. The program takes data (strings) from the contributor class. Modifies it to a lowercase string. And then checks if data from contributors matches every trigger. |
 | `type`       | `str`       | Verbose string name that can help the user understand what type of rule has been detected (e.g. `Strong`, `Considerable`, `Weak`, etc.).                                                              |
 | `risk_value` | `float`     | This value accumulates to `Contributor.riskRating` variable. Also can be a negative one for some extra cases.                                                                                         |

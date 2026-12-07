@@ -21,3 +21,8 @@ def test_no_duplicate_triggers_within_a_rule():
         for rule in field['rules']:
             duplicates = {t for t in rule['triggers'] if rule['triggers'].count(t) > 1}
             assert not duplicates, f"{field['name']} {rule['type']}: {sorted(duplicates)}"
+
+
+def test_rule_ids_are_unique():
+    ids = [rule['id'] for field in load(BUNDLED)['fields'] for rule in field['rules']]
+    assert len(ids) == len(set(ids))
