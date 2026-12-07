@@ -358,7 +358,7 @@ class GithubAPI(AbstractAPI):
                 token_reset_time = token_info.get('reset_time', 0)
                 if token_reset_time >= int(time.time()):
                     is_greater_than_allowed_time = \
-                        is_greater_than_allowed_time and (int(time.time()) - token_reset_time) > \
+                        is_greater_than_allowed_time and (token_reset_time - int(time.time())) > \
                         self.allowed_time_to_wait
                     time_of_token_reset = min(time_of_token_reset, token_reset_time)
                 else:
