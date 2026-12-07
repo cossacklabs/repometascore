@@ -274,3 +274,34 @@ def test_bot_detection():
     assert Repo.is_bot({'login': 'ci-helper', 'type': 'Bot'})
     assert Repo.is_bot({'login': 'Renovate[bot]', 'type': 'User'})
     assert not Repo.is_bot({'login': 'robot', 'type': 'User'})
+
+
+def test_recency_weight_halves_every_half_life():
+    from repometascore.risky_repo import Repo
+    week = Repo.SECONDS_PER_WEEK
+    repo = Repo('a', 'b', {'recency_half_life_weeks': 52})
+    assert repo.week_weight(1000 * week, now=1000 * week) == 1
+    assert repo.week_weight(1000 * week - 52 * week, now=1000 * week) == 0.5
+    assert repo.week_weight(1000 * week - 104 * week, now=1000 * week) == 0.25
+    assert Repo('a', 'b', {}).week_weight(0, now=1000 * week) == 1
+
+
+async def test_recency_moves_score_to_recent_contributors(config_file, default_config):
+    import time
+    now = int(time.time())
+    old, recent = now - 260 * 7 * 24 * 3600, now - 7 * 24 * 3600
+    rms = RepoMetaScore(config=config_file({**default_config, 'git_tokens': ['test'], 'recency_half_life_weeks': 52}))
+    try:
+        with aioresponses() as m:
+            # bob (risky) wrote everything five years ago, alice works on it now
+            m.get(re.compile(rf'(?i){API}/repos/{REPO}/stats/contributors$'), payload=[
+                {'author': user('alice'), 'weeks': [{'w': recent, 'a': 10, 'd': 0, 'c': 1}]},
+                {'author': user('bob'), 'weeks': [{'w': old, 'a': 100, 'd': 0, 'c': 10}]},
+            ])
+            mock_repo(m, {'alice': {'location': 'Berlin'}, 'bob': {'location': 'Moscow, Russia'}})
+            [(ok, repo)] = await rms.scan_repos([f'https://github.com/{REPO}'])
+    finally:
+        await rms.close()
+    alice, bob = sorted(repo.contributors_list, key=lambda c: c.login)
+    assert bob.commits < alice.commits
+    assert repo.get_score_breakdown()['components']['commits_ratio'] < 0.5

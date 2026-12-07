@@ -1,5 +1,6 @@
 import json
 import statistics
+import time
 from typing import List, Dict, Tuple
 
 from .contributor import Contributor
@@ -44,6 +45,9 @@ class Repo:
     stats_unavailable: bool
     # logins of bot accounts (dependabot[bot], ...): not scanned and not counted
     excluded_bots: List[str]
+    # with a half-life, commits and delta lose half their weight every that many weeks,
+    # so who works on the code now matters more than who wrote it years ago; 0 turns it off
+    recency_half_life_weeks: float
 
     # Provide
     def __init__(self, repo_author, repo_name, config: Dict = None):
@@ -69,7 +73,18 @@ class Repo:
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
+        self.recency_half_life_weeks = config.get('recency_half_life_weeks', 0)
         return
+
+    SECONDS_PER_WEEK = 7 * 24 * 3600
+
+    # weight of a week of commit statistics; `week_start` is GitHub's weeks[].w (unix time)
+    def week_weight(self, week_start: int, now: float = None) -> float:
+        if not self.recency_half_life_weeks:
+            return 1
+        now = time.time() if now is None else now
+        age_weeks = max(now - week_start, 0) / self.SECONDS_PER_WEEK
+        return 0.5 ** (age_weeks / self.recency_half_life_weeks)
 
     def add_contributor(self, contributor: Contributor):
         if not isinstance(contributor, Contributor):
@@ -142,10 +157,12 @@ class Repo:
                 contributor_obj = Contributor(contributor['author'])
                 contributors_per_login[contributor_obj.login] = contributor_obj
                 contributors_info.append(contributor_obj)
+            now = time.time()
             for week in contributor['weeks']:
-                contributor_obj.commits += week['c']
-                contributor_obj.additions += week['a']
-                contributor_obj.deletions += week['d']
+                weight = self.week_weight(week.get('w', 0), now)
+                contributor_obj.commits += week['c'] * weight
+                contributor_obj.additions += week['a'] * weight
+                contributor_obj.deletions += week['d'] * weight
             contributor_obj.delta = contributor_obj.additions + contributor_obj.deletions
 
         self.add_contributors(contributors_info)
