@@ -1,0 +1,50 @@
+"""Domain helpers for rule matching: normalization and exact, label-wise comparison."""
+from urllib.parse import urlparse
+
+
+def _label_to_unicode(label: str) -> str:
+    if label.startswith('xn--'):
+        try:
+            return label.encode('ascii').decode('idna')
+        except UnicodeError:
+            return label
+    return label
+
+
+def normalize_domain(domain) -> str:
+    """Lowercase, no surrounding dots, punycode labels decoded: 'XN--P1AI.' -> 'рф'.
+
+    Rules and values are both normalized, so 'пример.рф' and 'xn--e1afmkfd.xn--p1ai' are equal.
+    """
+    domain = str(domain or '').strip().strip('.').lower()
+    return '.'.join(_label_to_unicode(label) for label in domain.split('.')) if domain else ''
+
+
+def email_domain(email) -> str:
+    """Domain part of an email address, normalized; '' if there is none."""
+    email = str(email or '').strip()
+    if '@' not in email:
+        return ''
+    return normalize_domain(email.rsplit('@', 1)[1])
+
+
+def url_host(url) -> str:
+    """Host of a URL (with or without a scheme), normalized and without 'www.'."""
+    url = str(url or '').strip()
+    if '://' not in url:
+        url = '//' + url
+    try:
+        host = urlparse(url).hostname or ''
+    except ValueError:
+        return ''
+    host = normalize_domain(host)
+    return host[len('www.'):] if host.startswith('www.') else host
+
+
+def domain_matches(host: str, domain: str) -> bool:
+    """True if `host` is `domain` or one of its subdomains; compares whole labels.
+
+    domain_matches('mail.yandex.ru', 'ru') -> True; domain_matches('foo.rus.example.com', 'rus') -> False.
+    """
+    host, domain = normalize_domain(host), normalize_domain(domain)
+    return bool(host and domain) and (host == domain or host.endswith('.' + domain))
