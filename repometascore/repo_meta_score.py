@@ -201,6 +201,9 @@ class RepoMetaScore:
                 await self.__check_contributor_bio(contributor, field, RULES_CHECK_MODE.SUB_STR)
             elif field['name'].lower() == 'russian_text':
                 contributor.add_triggered_rules(self.__check_russian_text(contributor, field))
+        for triggered_rule in contributor.triggered_rules:
+            if not triggered_rule.sources:
+                triggered_rule.sources = contributor.sources_of(triggered_rule.value)
         # score once, with the caps from the config
         contributor.update_risk_rating(
             weak_cap=self.config.get('weak_risk_cap', 0.5),
@@ -435,7 +438,9 @@ class RepoMetaScore:
                 if source == 'commits':
                     russian, total = russian_share(contributor.commit_messages)
                     if russian >= self.MIN_RUSSIAN_COMMITS and russian >= self.MIN_RUSSIAN_SHARE * total:
-                        return [self.__triggered(field, rule, source, f"{russian} of {total} commit messages")]
+                        triggered = self.__triggered(field, rule, source, f"{russian} of {total} commit messages")
+                        triggered.sources = ['commits']
+                        return [triggered]
                 elif source == 'bio':
                     for bio in contributor.bio:
                         if is_russian(bio):

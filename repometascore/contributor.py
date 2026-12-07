@@ -2,7 +2,7 @@ import asyncio
 from typing import List, Dict, Set, Tuple
 from urllib.parse import urlparse
 
-from .domains import url_host
+from .domains import email_domain, url_host
 from .github_api import GithubAPI
 from .request_manager import RequestManager
 from .text import normalize_text
@@ -27,6 +27,8 @@ class Contributor:
     twitter_username: Set[str]
     # messages of the contributor's commits in the scanned repository (not shown in the output)
     commit_messages: List[str]
+    # where each collected value came from: normalized value -> {'profile', 'commits', ...}
+    value_sources: Dict[str, Set[str]]
     names: Set[str]
     company: str
     blog: str
@@ -59,6 +61,7 @@ class Contributor:
         self.emails = set()
         self.twitter_username = set()
         self.commit_messages = []
+        self.value_sources = {}
         self.names = set()
         self.company = str()
         self.blog = str()
@@ -74,10 +77,19 @@ class Contributor:
     # If found interesting values
     # We would add them and rewrite
     # Old object values
-    def add_value(self, input_dict: Dict):
+    # `source` names where input_dict comes from: 'profile' (GitHub user), 'commits' (commit
+    # author), 'organization', 'twitter'; it is recorded for the values rules look at.
+    def add_value(self, input_dict: Dict, source: str = 'profile'):
         # Check whether we have dict as input
         if not isinstance(input_dict, Dict):
             return
+        for key in ('login', 'location', 'email', 'twitter', 'twitter_username', 'name', 'company', 'blog', 'bio'):
+            value = input_dict.get(key)
+            if isinstance(value, str) and value:
+                self.add_source(value, source)
+                if key == 'email':
+                    # email rules look at the domain, record it too
+                    self.add_source(email_domain(value), source)
 
         commit_messages = input_dict.get('commit_messages')
         if isinstance(commit_messages, list):
@@ -171,6 +183,7 @@ class Contributor:
             twitter_username = self.twitter_username_from_url(self.blog)
             if twitter_username:
                 self.twitter_username.add(twitter_username)
+                self.add_source(twitter_username, 'profile')
                 self.blog = ""
         sources = {
             'commits': self.fill_with_commits_info(repo_author, repo_name, request_manager.github_api),
@@ -183,6 +196,13 @@ class Contributor:
             if isinstance(result, Exception):
                 self.add_error(source, result)
         return self
+
+    def add_source(self, value: str, source: str):
+        if value:
+            self.value_sources.setdefault(normalize_text(value), set()).add(source)
+
+    def sources_of(self, value: str) -> List[str]:
+        return sorted(self.value_sources.get(normalize_text(value), ()))
 
     def add_error(self, source: str, exception: Exception):
         # first line only: API errors carry the full response body after it
@@ -203,7 +223,7 @@ class Contributor:
             per_page
         )
         for commit_info in commits_info:
-            self.add_value(commit_info['commit']['author'])
+            self.add_value(commit_info['commit']['author'], source='commits')
             self.add_commit_message(commit_info['commit'])
 
         # we are doing double-check here, because GitHub can store correct counter for commits
@@ -217,7 +237,7 @@ class Contributor:
                 per_page
             )
             for commit_info in commits_info:
-                self.add_value(commit_info['commit']['author'])
+                self.add_value(commit_info['commit']['author'], source='commits')
                 self.add_commit_message(commit_info['commit'])
         return
 
@@ -241,6 +261,7 @@ class Contributor:
             location = company_info.get('location')
             if isinstance(location, str):
                 self.location.add(location)
+                self.add_source(location, 'organization')
         return
 
     async def fill_with_twitter_info(self, twitter_api: TwitterAPI):
@@ -260,7 +281,7 @@ class Contributor:
                 # Response example:
                 # { "data" : {} }
                 continue
-            self.add_value(add_dict)
+            self.add_value(add_dict, source='twitter')
         return
 
     def get_json(self) -> Dict:
@@ -273,6 +294,8 @@ class Contributor:
         result['twitter_username'] = list(self.twitter_username)
         # message texts are only an input for rules; they can be long and quote other people
         result.pop('commit_messages', None)
+        # shown per triggered rule as 'sources'
+        result.pop('value_sources', None)
 
         triggered_rules = []
         for triggeredRule in self.triggered_rules:
