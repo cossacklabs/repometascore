@@ -13,7 +13,6 @@ KNOWN_WRONG = {
     'pos-location-hyphen': 'PR-15',
     'pos-location-federation': 'PR-15',
     'pos-bio-city': 'PR-15',
-    'pos-blog-ru': 'PR-16',
     'pos-company-sber': 'PR-15',
     # false positives
     'neg-moscow-idaho': 'PR-18',

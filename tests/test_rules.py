@@ -126,3 +126,12 @@ async def test_russian_zones_in_email(score, email):
 async def test_mail_providers(score, email, hit):
     c = await score(email=email)
     assert (c.risk_rating >= 1.0) is hit
+
+
+@pytest.mark.parametrize('blog, hit', [
+    ('https://someone.ru', True), ('пример.рф', True), ('http://www.xn--e1afmkfd.xn--p1ai/blog', True),
+    ('https://someone.dev', False), ('https://ru.wikipedia.org/wiki/x', False),
+])
+async def test_russian_zones_in_blog(score, blog, hit):
+    c = await score(blog=blog)
+    assert (c.risk_rating >= 1.0) is hit
