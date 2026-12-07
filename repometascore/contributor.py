@@ -35,6 +35,8 @@ class Contributor:
     infrastructure_exposure: float
     # messages of the contributor's commits in the scanned repository (not shown in the output)
     commit_messages: List[str]
+    # (unix time, UTC offset in minutes) of the contributor's commits, from a clone (not in the output)
+    commit_offsets: List[Tuple[int, int]]
     # where each collected value came from: normalized value -> {'profile', 'commits', ...}
     value_sources: Dict[str, Set[str]]
     names: Set[str]
@@ -72,6 +74,7 @@ class Contributor:
         self.delta = int()
         self.location = set()
         self.social_links = set()
+        self.commit_offsets = []
         self.social_exposure = 0.0
         self.infrastructure = {}
         self.infrastructure_exposure = 0.0
@@ -350,6 +353,7 @@ class Contributor:
         result['social_links'] = sorted(self.social_links)
         # message texts are only an input for rules; they can be long and quote other people
         result.pop('commit_messages', None)
+        result.pop('commit_offsets', None)
         # shown per triggered rule as 'sources'
         result.pop('value_sources', None)
         if not include_pii:
