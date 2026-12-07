@@ -380,12 +380,16 @@ class Contributor:
     # - weak hits (risk_value below weak_cap) add up to at most weak_cap, so weak evidence
     #   alone never makes a contributor risky;
     # - other hits add up per field to at most field_cap, so one noisy field cannot outweigh
-    #   evidence from several fields; a medium hit (between weak_cap and the risk boundary)
-    #   needs evidence from another field. Negative risk values are always added.
+    #   evidence from several fields;
+    # - medium hits (from weak_cap up to, not including, field_cap) do not add up within a
+    #   field: the field counts its largest one, so a medium hit needs evidence from another
+    #   field ('Major League Hacking' and 'AWS SNS' in one profile are still one medium hit).
+    # Negative risk values are always added.
     def update_risk_rating(self, weak_cap: float = 0.5, field_cap: float = 1.0):
         seen = set()
         weak = negative = 0.0
         per_field = {}
+        medium = {}
         apart = {}
         for rule in self.triggered_rules:
             key = (rule.field_name, rule.rule_id, normalize_text(rule.trigger))
@@ -399,10 +403,14 @@ class Contributor:
                 negative += rule.risk_value
             elif rule.risk_value < weak_cap:
                 weak += rule.risk_value
+            elif rule.risk_value < field_cap:
+                medium[rule.field_name] = max(medium.get(rule.field_name, 0.0), rule.risk_value)
             else:
                 per_field[rule.field_name] = per_field.get(rule.field_name, 0.0) + rule.risk_value
+        fields = set(per_field) | set(medium)
         self.risk_rating = round(
-            sum(min(total, field_cap) for total in per_field.values()) + min(weak, weak_cap) + negative, 6
+            sum(min(per_field.get(f, 0.0) + medium.get(f, 0.0), field_cap) for f in fields)
+            + min(weak, weak_cap) + negative, 6
         )
         self.social_exposure = round(min(apart.get('social', 0.0), 1.0), 6)
         self.infrastructure_exposure = round(min(apart.get('infra', 0.0), 1.0), 6)

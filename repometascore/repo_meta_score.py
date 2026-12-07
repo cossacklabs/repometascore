@@ -593,8 +593,14 @@ class RepoMetaScore:
                     spans = _spans(normalize_text(trigger), value_normalized)
                     if spans:
                         text_matches.append((rule, trigger, spans))
-        return [self.__triggered(field, rule, trigger, value)
-                for rule, trigger in _drop_overlapped(text_matches) + _drop_overlapped(word_matches)]
+        kept_text = _drop_overlapped(text_matches)
+        # a whole-word trigger inside a longer substring match ('major' in 'major group') is
+        # dropped too: compare them as words, where both have positions in the same string
+        text_as_words = [(rule, trigger, _spans(word_phrase(trigger), value_phrase))
+                         for rule, trigger in kept_text if word_phrase(trigger)]
+        kept_words = [(rule, trigger) for rule, trigger in _drop_overlapped(word_matches + text_as_words)
+                      if rule.get('match') == 'word']
+        return [self.__triggered(field, rule, trigger, value) for rule, trigger in kept_text + kept_words]
 
     # Russian-language text. The triggers of a russian_text rule name the sources to look at:
     # 'commits' (commit messages) and 'bio'. Commits count when at least MIN_RUSSIAN_COMMITS
