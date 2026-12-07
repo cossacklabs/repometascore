@@ -38,6 +38,7 @@ dev = [
   "pytest>=8",
   "pytest-asyncio>=0.24",
   "aioresponses>=0.7.6",
+  "jsonschema>=4.18",
 ]
 
 [tool.pytest.ini_options]

@@ -23,6 +23,13 @@ def test_no_duplicate_triggers_within_a_rule():
             assert not duplicates, f"{field['name']} {rule['type']}: {sorted(duplicates)}"
 
 
+def test_bundled_config_matches_schema():
+    import jsonschema
+
+    schema = load(ROOT / 'repometascore' / 'data' / 'config.schema.json')
+    jsonschema.validate(load(BUNDLED), schema)
+
+
 def test_rule_ids_are_unique():
     ids = [rule['id'] for field in load(BUNDLED)['fields'] for rule in field['rules']]
     assert len(ids) == len(set(ids))

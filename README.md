@@ -88,7 +88,7 @@ python3 -m repometascore --url https://github.com/yandex/yandex-tank --config co
 
 ## Configuration file
 
-Configuration file should be a valid JSON file that contains a JSON dictionary.
+Configuration file should be a valid JSON file that contains a JSON dictionary. Its format is described by the JSON schema [config.schema.json](repometascore/data/config.schema.json).
 
 Variables that are used in the config file:
 
