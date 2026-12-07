@@ -1,0 +1,42 @@
+{
+  "description": "Sanctioned organizations and the domains they run. Only entries in force on the scan date are reported. Before relying on it, check every entry against the State Register of Sanctions (https://drs.nsdc.gov.ua) and update 'until'.",
+  "retrieved": "2026-12-07",
+  "entities": [
+    {
+      "name": "Yandex",
+      "domains": ["yandex.ru", "yandex.com", "yandex.net", "ya.ru", "yandex-team.ru"],
+      "basis": "Decree of the President of Ukraine No. 133/2017 (NSDC decision of 2017-04-28)",
+      "reference": "https://www.kmu.gov.ua/news/249985703",
+      "from": "2017-05-17",
+      "until": "2020-05-17",
+      "note": "original three-year term; extensions are not recorded here"
+    },
+    {
+      "name": "Mail.Ru Group",
+      "domains": ["mail.ru"],
+      "basis": "Decree of the President of Ukraine No. 133/2017 (NSDC decision of 2017-04-28)",
+      "reference": "https://www.kmu.gov.ua/news/249985703",
+      "from": "2017-05-17",
+      "until": "2020-05-17",
+      "note": "original three-year term; extensions are not recorded here"
+    },
+    {
+      "name": "VKontakte",
+      "domains": ["vk.com"],
+      "basis": "Decree of the President of Ukraine No. 133/2017 (NSDC decision of 2017-04-28)",
+      "reference": "https://www.kmu.gov.ua/news/249985703",
+      "from": "2017-05-17",
+      "until": "2020-05-17",
+      "note": "original three-year term; extensions are not recorded here"
+    },
+    {
+      "name": "Odnoklassniki",
+      "domains": ["ok.ru"],
+      "basis": "Decree of the President of Ukraine No. 133/2017 (NSDC decision of 2017-04-28)",
+      "reference": "https://www.kmu.gov.ua/news/249985703",
+      "from": "2017-05-17",
+      "until": "2020-05-17",
+      "note": "original three-year term; extensions are not recorded here"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
 from .domains import domain_matches, email_domain, find_links, normalize_domain, url_host
 from .infrastructure import own_domains
+from .sanctions import Sanctions
 from .language import is_russian, russian_share
 from .text import normalize_text, word_phrase
 from .request_manager import RequestManager
@@ -106,6 +107,9 @@ class RepoMetaScore:
         if infra_lookups is not None:
             self.config['infra_lookups'] = infra_lookups
         self.request_manager = RequestManager(self.config, verbose=verbose)
+        # offline snapshot; an empty "sanctions_snapshot" turns the check off
+        snapshot = self.config.get('sanctions_snapshot')
+        self.sanctions = Sanctions(snapshot) if snapshot != '' else None
         self.repo_list = []
         self.verbose = verbose
         return
@@ -262,9 +266,33 @@ class RepoMetaScore:
             rule.sources = ['infrastructure']
         return triggered
 
+    # Domains the contributor uses (email, blog, social links, MX/NS hosts) that belong to a
+    # sanctioned organization in force; reported apart, with the legal basis and dates.
+    def __check_sanctions(self, contributor: Contributor) -> List[TriggeredRule]:
+        if not self.sanctions:
+            return []
+        hosts = {email_domain(email): 'email' for email in contributor.emails}
+        hosts.update({url_host(link): 'social link' for link in contributor.social_links})
+        if contributor.blog:
+            hosts[url_host(contributor.blog)] = 'blog'
+        for domain, info in contributor.infrastructure.items():
+            for record in ('mx', 'ns'):
+                hosts.update({host: f"{record.upper()} of {domain}" for host in info.get(record, [])})
+        triggered = []
+        for host, where in sorted(hosts.items()):
+            for entity in self.sanctions.match(host):
+                rule = TriggeredRule(field_name='sanctions', type_verbal='Sanctions', trigger=entity['name'],
+                                     value=f"{host} ({where}) -> {Sanctions.describe(entity)}", risk_value=0,
+                                     rule_id='sanctions.ua_nsdc')
+                rule.category = 'sanctions'
+                rule.sources = ['sanctions snapshot']
+                triggered.append(rule)
+        return triggered
+
     async def __check_contributor(self, contributor):
         self.__collect_social_links(contributor)
         await self.__collect_infrastructure(contributor)
+        contributor.add_triggered_rules(self.__check_sanctions(contributor))
         for field in self.config['fields']:
             if field['name'].lower() == 'login':
                 await self.__check_contributor_login(contributor, field, RULES_CHECK_MODE.SUB_STR)
