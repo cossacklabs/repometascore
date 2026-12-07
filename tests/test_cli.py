@@ -74,3 +74,21 @@ def test_config_tokens_survive_when_no_tokens_passed(config_file):
         await rms.close()
         return rms.config['git_tokens']
     assert asyncio.run(build()) == ['from-config']
+
+
+async def test_session_closed_when_scan_raises(monkeypatch, config_file):
+    from repometascore.repo_meta_score import RepoMetaScore
+    closed = []
+
+    async def boom(self, urls):
+        raise RuntimeError('scan failed')
+
+    async def close(self):
+        closed.append(True)
+    monkeypatch.setattr(RepoMetaScore, 'scan_repos', boom)
+    monkeypatch.setattr(RepoMetaScore, 'close', close)
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--url', 'https://github.com/a/b',
+                                      '--config', config_file({'fields': []})])
+    with pytest.raises(RuntimeError):
+        await cli.main()
+    assert closed == [True]
