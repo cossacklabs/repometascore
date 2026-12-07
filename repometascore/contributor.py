@@ -38,6 +38,10 @@ class Contributor:
     # Why rule has been triggered
     triggered_rules: List[TriggeredRule]
 
+    # Data sources that failed for this contributor, as "source: error" strings.
+    # Rules are still applied to the data that was collected.
+    errors: List[str]
+
     # ignored domains for getting domain info method
     __ignored_domains: Tuple = ('about.me', 'linkedin.com', 'twitter.com', 'github.com', 'github.io', 'facebook.com')
 
@@ -57,6 +61,7 @@ class Contributor:
         self.bio = set()
         self.risk_rating = float()
         self.triggered_rules = []
+        self.errors = []
         if input_dict:
             self.add_value(input_dict)
         return
@@ -140,7 +145,10 @@ class Contributor:
         if not (isinstance(self.url, str) and self.url):
             return self
 
-        await self.fill_with_profile_info(request_manager.github_api)
+        try:
+            await self.fill_with_profile_info(request_manager.github_api)
+        except Exception as exception:
+            self.add_error('profile', exception)
         blog_domain: str = request_manager.domain_info.get_domain(self.blog)
         # we are looking for twitter URLs with  `#!`
         # There was at least one GitHub account with "twitter.com/#!/nrg8000" (for example)
@@ -158,14 +166,23 @@ class Contributor:
                 self.blog = ""
             except IndexError:
                 pass
-        tasks = [
-            self.fill_with_commits_info(repo_author, repo_name, request_manager.github_api),
-            self.fill_with_companies_info(request_manager.github_api),
-            self.fill_with_twitter_info(request_manager.twitter_api),
-            self.fill_with_blog_url_info(request_manager.domain_info),
-        ]
-        await asyncio.gather(*tasks)
+        sources = {
+            'commits': self.fill_with_commits_info(repo_author, repo_name, request_manager.github_api),
+            'organizations': self.fill_with_companies_info(request_manager.github_api),
+            'twitter': self.fill_with_twitter_info(request_manager.twitter_api),
+            'blog': self.fill_with_blog_url_info(request_manager.domain_info),
+        }
+        # one failing source must not discard what the others collected
+        results = await asyncio.gather(*sources.values(), return_exceptions=True)
+        for source, result in zip(sources, results):
+            if isinstance(result, Exception):
+                self.add_error(source, result)
         return self
+
+    def add_error(self, source: str, exception: Exception):
+        # first line only: API errors carry the full response body after it
+        message = str(exception).strip().splitlines()[0] if str(exception).strip() else ''
+        self.errors.append(f"{source}: {type(exception).__name__}: {message}".rstrip(': '))
 
     async def fill_with_commits_info(self, repo_author, repo_name, github_api: GithubAPI):
         if not (isinstance(self.url, str) and self.url):

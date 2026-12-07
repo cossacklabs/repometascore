@@ -15,8 +15,13 @@ def user(login, **profile):
     return {'login': login, 'url': f'{API}/users/{login}', 'type': 'User', **profile}
 
 
-def mock_repo(m, users):
-    """Register GitHub responses for REPO with the given {login: profile} users."""
+def mock_repo(m, users, failing=()):
+    """Register GitHub responses for REPO with the given {login: profile} users.
+
+    URLs in `failing` always answer 500; they are registered first so they take precedence.
+    """
+    for url in failing:
+        m.get(url, status=500, repeat=True)
     m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
     m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'),
           payload=[{**user(login), 'contributions': 10} for login in users], repeat=True)
@@ -54,3 +59,12 @@ async def test_scan_with_only_clean_contributors_scores_zero(scanner):
         mock_repo(m, {'alice': {'location': 'Berlin'}})
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert repo.get_verbose_output(verbose_level=0, output_type='json')['risky_score'] == 0
+
+
+async def test_failing_source_keeps_other_data(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'bob': {'location': 'Moscow, Russia'}}, failing=[f'{API}/users/bob/orgs'])
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    [bob] = repo.contributors_list
+    assert bob in repo.risky_contributors_list  # profile data was still scored
+    assert len(bob.errors) == 1 and bob.errors[0].startswith('organizations: RetriesExhausted')
