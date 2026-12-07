@@ -28,6 +28,14 @@ class PageNotFound(Exception):
     pass
 
 
+class ContributorListTooLarge(Exception):
+    pass
+
+
+class StatsUnavailable(Exception):
+    pass
+
+
 class GithubAPI(AbstractAPI):
     # seconds to wait on a rate limit response that has no retry-after / reset headers
     RATE_LIMIT_DEFAULT_WAIT = 60.0
@@ -164,8 +172,17 @@ class GithubAPI(AbstractAPI):
         result = await self.handle_rate_limit(resp=resp, **kwargs)
         if result is not None:
             return result
+        message = await self._message(resp)
+        if 'too large' in message.lower():
+            # "The history or contributor list is too large to list contributors for this repository via the API."
+            raise ContributorListTooLarge(message)
         await self.handle_unpredicted_response(resp=resp, **kwargs)
         return False
+
+    @staticmethod
+    async def _message(resp) -> str:
+        body = await resp.json()
+        return body.get('message', '') if isinstance(body, dict) else ''
 
     # empty repository: accept the response, the getters turn it into an empty list
     async def handle_response_409(self, **kwargs):
@@ -324,6 +341,9 @@ class GithubAPI(AbstractAPI):
             method=HTTP_METHOD.GET,
             url=f"https://api.github.com/repos/{repo_author}/{repo_name}/stats/contributors",
         )
+        if contributors_resp.status == 202:
+            # still 202 after all retries: GitHub has not computed the statistics yet
+            raise StatsUnavailable("GitHub has not computed contributor statistics yet, try again later")
         return await self._json_list(contributors_resp)
 
     # get commit by author login

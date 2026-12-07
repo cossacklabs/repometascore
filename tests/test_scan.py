@@ -144,16 +144,6 @@ async def test_empty_repository_scans_to_zero(scanner):
     assert repo.contributors_count == 0 and repo.get_errors() == []
 
 
-async def test_repository_blocked_for_legal_reasons_fails_scan(scanner):
-    with aioresponses() as m:
-        m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
-        m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'), status=451, payload={}, repeat=True)
-        [(ok, result)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
-    assert ok is False
-    assert result.error.startswith('PageNotFound: Unavailable for legal reasons')
-
-
-
 async def test_stats_entries_without_author_are_skipped(scanner):
     with aioresponses() as m:
         m.get(f'{API}/repos/{REPO}/stats/contributors',
@@ -162,3 +152,38 @@ async def test_stats_entries_without_author_are_skipped(scanner):
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert ok is True
     assert [c.login for c in repo.contributors_list] == ['alice']
+
+
+async def test_stats_still_computing_is_reported(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/repos/{REPO}/stats/contributors', status=202, payload={}, repeat=True)
+        mock_repo(m, {'alice': {'location': 'Berlin'}, 'bob': {'location': 'Moscow, Russia'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True
+    assert repo.stats_unavailable is True
+    assert repo.get_errors()[0].startswith('repository: stats: StatsUnavailable')
+    # commits come from the contributors list, delta is unknown and left out of the score
+    assert repo.commits == 20 and repo.delta == 0
+    json_out = repo.get_verbose_output(verbose_level=1, output_type='json')
+    assert json_out['stats_unavailable'] is True and json_out['risky_score'] == 50.0
+
+
+async def test_contributor_list_too_large_falls_back_to_stats(scanner):
+    with aioresponses() as m:
+        m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'), status=403, repeat=True, payload={
+            'message': 'The history or contributor list is too large to list contributors for this repository '
+                       'via the API.'})
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True
+    assert [c.login for c in repo.contributors_list] == ['alice']
+    assert repo.get_errors()[0].startswith('repository: contributors: ContributorListTooLarge')
+
+
+async def test_repository_blocked_for_legal_reasons_fails_scan(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
+        m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'), status=451, payload={}, repeat=True)
+        [(ok, result)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is False
+    assert result.error.startswith('PageNotFound: Unavailable for legal reasons')
