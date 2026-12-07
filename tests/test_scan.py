@@ -256,3 +256,21 @@ async def test_output_can_leave_out_personal_data(scanner):
         assert 'location.strong' in dumped and 'bob' in dumped
     human = repo.get_verbose_output(verbose_level=2, output_type='human', include_pii=False)
     assert 'Moscow' not in human and "Rule: 'moscow'." in human
+
+
+async def test_bots_are_not_scanned_or_counted(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'bob': {'location': 'Moscow, Russia'}, 'dependabot[bot]': {}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True
+    assert [c.login for c in repo.contributors_list] == ['bob']
+    assert repo.contributors_count == 1 and repo.commits == 10
+    assert repo.excluded_bots == ['dependabot[bot]']
+    assert repo.get_verbose_output(verbose_level=0, output_type='json')['risky_score'] == 100.0
+
+
+def test_bot_detection():
+    from repometascore.risky_repo import Repo
+    assert Repo.is_bot({'login': 'ci-helper', 'type': 'Bot'})
+    assert Repo.is_bot({'login': 'Renovate[bot]', 'type': 'User'})
+    assert not Repo.is_bot({'login': 'robot', 'type': 'User'})

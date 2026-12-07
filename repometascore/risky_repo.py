@@ -42,6 +42,8 @@ class Repo:
     # GitHub did not return commit statistics: additions/deletions are unknown,
     # so the score uses only commit and contributor counts
     stats_unavailable: bool
+    # logins of bot accounts (dependabot[bot], ...): not scanned and not counted
+    excluded_bots: List[str]
 
     # Provide
     def __init__(self, repo_author, repo_name, config: Dict = None):
@@ -63,6 +65,7 @@ class Repo:
         self.risk_boundary_value = float()
         self.errors = []
         self.stats_unavailable = False
+        self.excluded_bots = []
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
@@ -83,6 +86,18 @@ class Repo:
         for contributor in contributors_list:
             self.add_contributor(contributor)
 
+    # Bots have no location or employer; counted as contributors they only dilute the ratios.
+    @staticmethod
+    def is_bot(account: Dict) -> bool:
+        return account.get('type') == 'Bot' or str(account.get('login', '')).lower().endswith('[bot]')
+
+    def __exclude_bot(self, account: Dict) -> bool:
+        if not self.is_bot(account):
+            return False
+        if account['login'] not in self.excluded_bots:
+            self.excluded_bots.append(account['login'])
+        return True
+
     async def get_contributors_list(self, request_manager: RequestManager) -> List[Contributor]:
         contributors_info = []
         contributors_per_login = {}
@@ -99,6 +114,8 @@ class Repo:
             self.add_error('contributors', exception)
             contributors_json = []
         for contributor in contributors_json:
+            if self.__exclude_bot(contributor):
+                continue
             contributor_obj = Contributor(contributor)
             contributors_info.append(contributor_obj)
             if contributor['type'] != "Anonymous":
@@ -115,7 +132,7 @@ class Repo:
             contributors_json = []
         for contributor in contributors_json:
             # commits whose email is not linked to a GitHub account have no author
-            if not contributor.get('author'):
+            if not contributor.get('author') or self.__exclude_bot(contributor['author']):
                 continue
             if contributors_per_login.get(contributor['author']['login']):
                 contributor_obj = contributors_per_login.get(contributor['author']['login'])
