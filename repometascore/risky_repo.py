@@ -135,7 +135,7 @@ class Repo:
             )
         except ContributorListTooLarge as exception:
             # GitHub does not list contributors of very large repositories,
-            # the statistics below still cover the top 100
+            # the statistics below still cover the commit authors
             self.add_error('contributors', exception)
             contributors_json = []
         for contributor in contributors_json:
@@ -146,7 +146,8 @@ class Repo:
             if contributor['type'] != "Anonymous":
                 contributors_per_login[contributor_obj.login] = contributor_obj
 
-        # get contributors with stats (only top100)
+        # get contributors with stats: every commit author linked to a GitHub account,
+        # which can be more people than the contributor list above
         try:
             contributors_json = await request_manager.github_api.get_repo_contributors_stats(
                 self.repo_author, self.repo_name

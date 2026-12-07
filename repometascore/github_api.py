@@ -346,7 +346,7 @@ class GithubAPI(AbstractAPI):
                 break
         return contributors_json
 
-    # get contributors with stats (only top100)
+    # get contributors with stats: every commit author linked to a GitHub account
     # expected data
     # https://docs.github.com/en/rest/metrics/statistics#get-all-contributor-commit-activity
     async def get_repo_contributors_stats(self, repo_author, repo_name) -> List:
