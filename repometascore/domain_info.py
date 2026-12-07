@@ -7,6 +7,10 @@ from urllib.parse import urlparse
 import aiodns
 import pycares
 import whois
+try:
+    from whois.exceptions import PywhoisError  # python-whois >= 0.9.6
+except ImportError:
+    from whois.parser import PywhoisError  # python-whois 0.9.5
 
 from .abstract_api import AbstractAPI
 
@@ -88,7 +92,7 @@ class DomainInfo(AbstractAPI):
                 break
             # Known whois parser and package errors. Can be showed with verbose level >= 4
             except (NotImplementedError, AttributeError, ConnectionResetError, KeyboardInterrupt,
-                    whois.parser.PywhoisError) as exception:
+                    PywhoisError) as exception:
                 self.print(f"DomainInfo.retry_sync_func({func.__name__}, {args}, {kwargs})."
                            f" Raised an exception: \n{exception}", verbose_level=4)
                 return None
