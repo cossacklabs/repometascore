@@ -21,6 +21,8 @@
     {"id": "pos-bio-city", "risky": true, "profile": {"bio": "Living in Kazan, writing Go"}},
     {"id": "pos-blog-ru", "risky": true, "profile": {"blog": "https://someone.ru"}},
     {"id": "pos-name-cyrillic-city", "risky": true, "profile": {"location": "Екатеринбург"}},
+    {"id": "pos-location-spb-abbrev", "risky": true, "profile": {"location": "СПб"}},
+    {"id": "pos-bio-cyrillic-country", "risky": true, "profile": {"bio": "Разработчик из России"}},
 
     {"id": "neg-clean", "risky": false, "profile": {"location": "Berlin, Germany", "email": "dev@example.org", "company": "Acme", "bio": "I write Go"}},
     {"id": "neg-ukraine-city", "risky": false, "profile": {"location": "Kyiv, Ukraine"}},

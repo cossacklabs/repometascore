@@ -163,3 +163,17 @@ async def test_location_country_code_alone_is_weak(score):
 async def test_short_weak_triggers_match_whole_words(score, profile, weak_hit):
     c = await score(**profile)
     assert any(r.rule_id in ('bio.weak', 'names.weak') for r in c.triggered_rules) is weak_hit
+
+
+@pytest.mark.parametrize('profile', [
+    {'location': 'Russian Federation'}, {'location': 'Moscow, РФ'}, {'location': 'SPb'}, {'location': 'Мск'},
+    {'company': '@sberbank'}, {'bio': 'Переехал из России'}, {'bio': 'российский разработчик'},
+])
+async def test_aliases(score, profile):
+    c = await score(**profile)
+    assert c.risk_rating >= 1.0
+
+
+async def test_rossi_surname_is_not_russia(score):
+    c = await score(bio='Карло Росси')
+    assert c.risk_rating == 0
