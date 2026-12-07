@@ -152,3 +152,14 @@ async def test_location_words_are_split_on_any_separator(score, location):
 async def test_location_country_code_alone_is_weak(score):
     c = await score(location='Somewhere, RU')
     assert 0 < c.risk_rating < 1.0
+
+
+@pytest.mark.parametrize('profile, weak_hit', [
+    ({'bio': 'Rust, performance, compilers'}, False),
+    ({'bio': 'Moving from RU to DE'}, True),
+    ({'name': 'Ross Geller'}, False),
+    ({'name': 'Ivan RU'}, True),
+])
+async def test_short_weak_triggers_match_whole_words(score, profile, weak_hit):
+    c = await score(**profile)
+    assert any(r.rule_id in ('bio.weak', 'names.weak') for r in c.triggered_rules) is weak_hit

@@ -373,14 +373,22 @@ class RepoMetaScore:
                     trig_rule_list.append(trig_rule)
         return trig_rule_list
 
+    # Substring matching; rules with "match": "word" are matched by whole words instead.
     async def __check_field_rules_substr(self, value, field) -> List[TriggeredRule]:
         value_normalized = normalize_text(value)
+        value_phrase = word_phrase(value)
         trig_rule_list: List[TriggeredRule] = []
         for rule in field['rules']:
             if rule.get('match') == 'domain':
                 continue
+            by_word = rule.get('match') == 'word'
             for trigger in rule['triggers']:
-                if normalize_text(trigger) in value_normalized:
+                if by_word:
+                    trigger_phrase = word_phrase(trigger)
+                    found = bool(trigger_phrase) and trigger_phrase in value_phrase
+                else:
+                    found = normalize_text(trigger) in value_normalized
+                if found:
                     trig_rule = TriggeredRule(
                         field_name=field['name'],
                         type_verbal=rule['type'],
