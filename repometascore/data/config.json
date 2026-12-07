@@ -2268,23 +2268,18 @@
         },
         {
           "id": "emails.considerable",
+          "match": "domain",
           "triggers": [
-            ".rus.",
-            ".ros.",
-            ".ru.",
-            ".rf.",
-            ".rus",
-            ".ros",
-            ".ru",
-            ".rf"
+            "ru"
           ],
           "type": "Considerable",
           "risk_value": 1.0
         },
         {
           "id": "emails.weak",
+          "match": "domain",
           "triggers": [
-            ".su"
+            "su"
           ],
           "type": "Weak",
           "risk_value": 0.3
