@@ -11,14 +11,36 @@ from .risky_repo import Repo
 from .triggered_rule import TriggeredRule
 
 
-# https://github.com/repo_author/repo_name/ -> /repo_author/repo_name/ -> repo_author/repo_name -> repo_name
+GITHUB_HOSTS = ('github.com', 'www.github.com')
+
+
+# Accepted forms (an optional ".git", trailing slash or extra path such as /tree/main is ignored):
+#   https://github.com/owner/name   http://www.github.com/owner/name   github.com/owner/name
+#   git@github.com:owner/name.git   ssh://git@github.com/owner/name.git   owner/name
+def parse_repo_url(repo_url: str) -> Tuple[str, str]:
+    url = str(repo_url).strip()
+    if url.startswith('git@'):
+        # scp-like ssh syntax: git@github.com:owner/name.git
+        url = 'ssh://' + url.replace(':', '/', 1)
+    elif '://' not in url:
+        # "github.com/owner/name" or the short "owner/name"
+        url = 'https://' + url if '.' in url.split('/')[0] else 'https://github.com/' + url
+    parsed = urlparse(url)
+    parts = [part for part in parsed.path.split('/') if part]
+    if (parsed.hostname or '') not in GITHUB_HOSTS or len(parts) < 2:
+        raise ValueError(f"Not a GitHub repository URL: {repo_url}")
+    owner, name = parts[0], parts[1]
+    if name.endswith('.git'):
+        name = name[:-len('.git')]
+    return owner, name
+
+
 def get_repo_name(repo_url) -> str:
-    return str(urlparse(repo_url).path).strip('/').split('/')[1]
+    return parse_repo_url(repo_url)[1]
 
 
-# https://github.com/repo_author/repo_name/ -> /repo_author/repo_name/ -> repo_author/repo_name -> repo_author
 def get_repo_author(repo_url) -> str:
-    return str(urlparse(repo_url).path).strip('/').split('/')[0]
+    return parse_repo_url(repo_url)[0]
 
 
 class FailedScan:
@@ -71,11 +93,8 @@ class RepoMetaScore:
             return False, None
         if not repo_url:
             raise Exception("No repository URL has been provided!")
-        repo_scan = Repo(
-            get_repo_author(repo_url),
-            get_repo_name(repo_url),
-            self.config
-        )
+        repo_author, repo_name = parse_repo_url(repo_url)
+        repo_scan = Repo(repo_author, repo_name, self.config)
         self.repo_list.append(repo_scan)
 
         self.print(f"Starting to scan '{repo_scan.repo_author}/{repo_scan.repo_name}' repository")
