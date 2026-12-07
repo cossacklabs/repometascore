@@ -210,6 +210,29 @@ class Repo:
             return 0
         return self.risky_contributors_count / self.contributors_count
 
+    # How the score was computed: the ratios that went into the mean, the owner multiplier,
+    # and for every rule id how many risky contributors it fired for.
+    def get_score_breakdown(self) -> Dict:
+        components = {}
+        if self.commits > 0:
+            components['commits_ratio'] = round(self.__get_commits_ratio(), 4)
+        if self.delta > 0:
+            components['delta_ratio'] = round(self.__get_delta_ratio(), 4)
+        if self.contributors_count > 0:
+            components['contributors_ratio'] = round(self.__get_contributors_ratio(), 4)
+        return {
+            'components': components,
+            'mean': round(statistics.mean(components.values()), 4) if components else 0,
+            'owner_multiplier': 1.5 if self.risky_author else 1.0,
+        }
+
+    def get_rules_summary(self) -> Dict[str, int]:
+        summary = {}
+        for contributor in self.risky_contributors_list:
+            for rule_id in sorted({str(rule.rule_id) for rule in contributor.triggered_rules}):
+                summary[rule_id] = summary.get(rule_id, 0) + 1
+        return dict(sorted(summary.items(), key=lambda item: (-item[1], item[0])))
+
     def __get_score(self) -> Tuple[float, str]:
         risky_score: float
         verbal_score: str
@@ -272,6 +295,13 @@ class Repo:
         if self.risky_author:
             result.append("Warning author of repo suspicious!")
         result.append(f"{self.risky_contributors_count}/{self.contributors_count} contributors are risky")
+        breakdown = self.get_score_breakdown()
+        parts = ', '.join(f"{name} {value}" for name, value in breakdown['components'].items())
+        result.append(f"Score = mean({parts}) x owner {breakdown['owner_multiplier']}")
+        rules = self.get_rules_summary()
+        if rules:
+            result.append("Rules behind risky contributors: " +
+                          ', '.join(f"{rule_id} ({count})" for rule_id, count in rules.items()))
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
         result.extend(self.__get_incomplete_warning())
@@ -309,6 +339,8 @@ class Repo:
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
         result['errors'] = self.get_errors()
+        result['score_breakdown'] = self.get_score_breakdown()
+        result['rules_summary'] = self.get_rules_summary()
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
@@ -322,6 +354,8 @@ class Repo:
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
         result['errors'] = self.get_errors()
+        result['score_breakdown'] = self.get_score_breakdown()
+        result['rules_summary'] = self.get_rules_summary()
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
 
@@ -339,6 +373,8 @@ class Repo:
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
         result['errors'] = self.get_errors()
+        result['score_breakdown'] = self.get_score_breakdown()
+        result['rules_summary'] = self.get_rules_summary()
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
 
