@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import sys
 from typing import List, Dict, Tuple, Iterable, Union
 from urllib.parse import urlparse
 
@@ -373,7 +374,8 @@ class RepoMetaScore:
 
     def print(self, *args, verbose_level: int = 1, **kwargs):
         if self.verbose >= verbose_level:
-            print(*args, **kwargs)
+            # diagnostics go to stderr, stdout is kept for the report
+            print(*args, file=sys.stderr, **kwargs)
 
     async def close(self):
         await self.request_manager.close_session()

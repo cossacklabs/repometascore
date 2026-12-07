@@ -1,5 +1,6 @@
 import asyncio
 import random
+import sys
 from abc import ABC, abstractmethod
 from typing import Dict
 
@@ -159,6 +160,7 @@ class AbstractAPI(ABC):
         base = min(self.min_await * 2 ** (max(retry_num, 1) - 1), self.max_await)
         return random.uniform(base, min(2 * base, self.max_await))
 
+    # diagnostics go to stderr, stdout is kept for the report
     def print(self, *args, verbose_level: int = 1, **kwargs):
         if self.verbose >= verbose_level:
-            print(*args, **kwargs)
+            print(*args, file=sys.stderr, **kwargs)
