@@ -43,7 +43,7 @@ async def test_backoff_grows_while_rate_limited(fake_session, fake_response, mon
 async def test_long_token_cooldown_raises_instead_of_waiting():
     api = GithubAPI(session=object(), config={'git_tokens': ['t']})
     api.allowed_time_to_wait = 60
-    api.auth_tokens['token t'].update(is_full=True, reset_time=int(time.time()) + 3600)
+    api.auth_tokens['Bearer t'].update(is_full=True, reset_time=int(time.time()) + 3600)
     with pytest.raises(NoTokensLeft):
         await api.get_random_token()
 
@@ -55,9 +55,9 @@ async def test_unknown_token_entry_uses_same_keys(monkeypatch):
         raise RuntimeError('stop')
     monkeypatch.setattr(api, 'request', stop)
     with pytest.raises(RuntimeError):
-        await api.check_auth_token('token new')
-    assert {'is_good', 'reset_time', 'is_full'} <= set(api.auth_tokens['token new'])
-    assert await api.get_random_token() == 'token new'
+        await api.check_auth_token('Bearer new')
+    assert {'is_good', 'reset_time', 'is_full'} <= set(api.auth_tokens['Bearer new'])
+    assert await api.get_random_token() == 'Bearer new'
 
 
 def test_github_api_accepts_no_config():
@@ -88,7 +88,7 @@ async def test_exhausted_token_is_parked_and_another_used(fake_session, fake_res
 
     def responder(n, headers, **kw):
         used.append(headers['Authorization'])
-        if headers['Authorization'] == 'token a':
+        if headers['Authorization'] == 'Bearer a':
             return fake_response(403, {'message': 'API rate limit exceeded for user ID 1.'},
                                  {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': str(reset)})
         return fake_response(200, {'ok': 1})
@@ -96,9 +96,9 @@ async def test_exhausted_token_is_parked_and_another_used(fake_session, fake_res
     for _ in range(5):
         resp = await api.request('GET', 'https://api.github.com/x')
         assert resp.status == 200
-    assert api.auth_tokens['token a']['is_full'] is True
-    assert api.auth_tokens['token a']['reset_time'] == reset
-    assert used.count('token a') == 1  # never picked again after being parked
+    assert api.auth_tokens['Bearer a']['is_full'] is True
+    assert api.auth_tokens['Bearer a']['reset_time'] == reset
+    assert used.count('Bearer a') == 1  # never picked again after being parked
 
 
 async def test_forbidden_without_rate_limit_is_an_error(fake_session, fake_response):
@@ -106,3 +106,11 @@ async def test_forbidden_without_rate_limit_is_an_error(fake_session, fake_respo
     api = GithubAPI(session=session, config={})
     with pytest.raises(Exception, match='Unpredicted response'):
         await api.request('GET', 'https://api.github.com/x', auth_check=True)
+
+
+async def test_requests_send_api_version_and_bearer_token(fake_session, fake_response):
+    sent = []
+    session = fake_session(lambda n, **kw: sent.append(kw['headers']) or fake_response(200, {}))
+    api = GithubAPI(session=session, config={'git_tokens': ['t']})
+    await api.request('GET', 'https://api.github.com/x', headers={'X-Extra': '1'})
+    assert sent[0] == {**GithubAPI.API_HEADERS, 'X-Extra': '1', 'Authorization': 'Bearer t'}

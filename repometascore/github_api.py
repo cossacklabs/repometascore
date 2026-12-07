@@ -39,6 +39,12 @@ class StatsUnavailable(Exception):
 class GithubAPI(AbstractAPI):
     # seconds to wait on a rate limit response that has no retry-after / reset headers
     RATE_LIMIT_DEFAULT_WAIT = 60.0
+    # https://docs.github.com/en/rest/about-the-rest-api/api-versions
+    API_HEADERS = {
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'repometascore',
+    }
     auth_tokens: Dict[str, Dict]
     auth_tokens_checked: bool
     check_auth_token_lock: asyncio.Lock
@@ -54,7 +60,7 @@ class GithubAPI(AbstractAPI):
         self.auth_tokens = {}
         git_tokens = config.get('git_tokens', [])
         for git_token in git_tokens:
-            self.auth_tokens[f'token {git_token}'] = \
+            self.auth_tokens[f'Bearer {git_token}'] = \
                 {"is_good": False, "reset_time": -1, "is_full": False, "event": None}
         self.auth_tokens_checked = False
         self.check_auth_token_lock = asyncio.Lock()
@@ -262,9 +268,7 @@ class GithubAPI(AbstractAPI):
             resp = await self.request(
                 method=HTTP_METHOD.GET,
                 url='https://api.github.com/rate_limit',
-                headers={
-                    'Authorization': token,
-                },
+                headers={**self.API_HEADERS, 'Authorization': token},
                 auth_check=True
             )
         except BadToken:
@@ -471,9 +475,7 @@ class GithubAPI(AbstractAPI):
         if auth_check:
             result = await super().request(method=method, url=url, params=params, data=data, headers=headers)
             return result
-        if not isinstance(headers, Dict):
-            headers = {}
-        headers['Accept'] = 'application/vnd.github.v3+json'
+        headers = {**self.API_HEADERS, **(headers or {})}
         while True:
             headers['Authorization'] = await self.get_random_token()
             try:
