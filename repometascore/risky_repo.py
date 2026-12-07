@@ -92,6 +92,9 @@ class Repo:
             self.repo_author, self.repo_name
         )
         for contributor in contributors_json:
+            # commits whose email is not linked to a GitHub account have no author
+            if not contributor.get('author'):
+                continue
             if contributors_per_login.get(contributor['author']['login']):
                 contributor_obj = contributors_per_login.get(contributor['author']['login'])
                 contributor_obj.add_value(contributor['author'])

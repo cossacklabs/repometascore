@@ -130,6 +130,10 @@ async def test_user_orgs_are_paginated_and_missing_orgs_skipped(scanner):
     assert 'Moscow, Russia' in bob.location  # location of the org on page 2
 
 
+def stats_entry(login):
+    return {'author': user(login), 'weeks': [{'w': 0, 'a': 100, 'd': 10, 'c': 10}]}
+
+
 async def test_empty_repository_scans_to_zero(scanner):
     with aioresponses() as m:
         m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
@@ -148,3 +152,13 @@ async def test_repository_blocked_for_legal_reasons_fails_scan(scanner):
     assert ok is False
     assert result.error.startswith('PageNotFound: Unavailable for legal reasons')
 
+
+
+async def test_stats_entries_without_author_are_skipped(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/repos/{REPO}/stats/contributors',
+              payload=[stats_entry('alice'), {'author': None, 'weeks': [{'w': 0, 'a': 5, 'd': 5, 'c': 1}]}])
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True
+    assert [c.login for c in repo.contributors_list] == ['alice']
