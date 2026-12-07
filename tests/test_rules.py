@@ -117,3 +117,12 @@ async def test_domain_rule_is_not_matched_as_text(score_with):
 async def test_russian_zones_in_email(score, email):
     c = await score(email=email)
     assert c.risk_rating >= 1.0
+
+
+@pytest.mark.parametrize('email, hit', [
+    ('x@yandex.kz', True), ('x@ya.kz', True), ('x@yandex.by', True), ('x@mail.ua', True), ('x@rambler.ua', True),
+    ('x@gmail.com', False), ('x@hotmail.ua', False), ('x@ukr.net', False),
+])
+async def test_mail_providers(score, email, hit):
+    c = await score(email=email)
+    assert (c.risk_rating >= 1.0) is hit
