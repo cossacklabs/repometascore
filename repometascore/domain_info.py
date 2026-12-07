@@ -56,27 +56,21 @@ class DomainInfo(AbstractAPI):
 
     async def get_domain_info(self, domain: str) -> Dict:
         domain = self.get_domain(domain)
-        try:
-            # set timeout to 180 as getting whois info takes too much time
-            is_result_present, cached_result = await self._cache.get_and_await(
-                domain, create_new_awaitable=True, timeout=180
-            )
-        except asyncio.TimeoutError:
-            is_result_present = False
-        if is_result_present:
-            return cached_result
-        result = {'location': []}
-        ip = await self.get_ip_by_domain(domain)
-        if ip:
-            tasks = [
-                self.retry_sync_func(whois.whois, url=domain, flags=whois.NICClient.WHOIS_RECURSE),
-                self.retry_sync_func(whois.whois, url=ip, flags=whois.NICClient.WHOIS_RECURSE),
-            ]
-            whois_results = await asyncio.gather(*tasks)
-            for whois_res in whois_results:
-                result['location'].extend(self.get_location_info_from_whois(whois_res))
-        await self._cache.set(domain, result)
-        return result
+
+        async def fetch():
+            result = {'location': []}
+            ip = await self.get_ip_by_domain(domain)
+            if ip:
+                tasks = [
+                    self.retry_sync_func(whois.whois, url=domain, flags=whois.NICClient.WHOIS_RECURSE),
+                    self.retry_sync_func(whois.whois, url=ip, flags=whois.NICClient.WHOIS_RECURSE),
+                ]
+                whois_results = await asyncio.gather(*tasks)
+                for whois_res in whois_results:
+                    result['location'].extend(self.get_location_info_from_whois(whois_res))
+            return result
+        # whois lookups are slow, so waiters for the same domain wait up to 180 s
+        return await self.cached_call(domain, fetch, timeout=180)
 
     @async_wrap
     def retry_sync_func(self, func, *args, **kwargs) -> Any:

@@ -12,6 +12,13 @@ class RetriesExhausted(Exception):
     pass
 
 
+class _CachedFailure:
+    """Cache entry for a request that failed, so waiters get the error instead of waiting for a value."""
+
+    def __init__(self, exception: Exception):
+        self.exception = exception
+
+
 class AbstractAPI(ABC):
     # A response handler returns True to retry the request (counted against max_retries),
     # RATE_LIMITED to wait and retry without counting, or a falsy value to accept the response.
@@ -49,6 +56,28 @@ class AbstractAPI(ABC):
     @abstractmethod
     async def initialize_tokens(self) -> bool:
         raise NotImplementedError("You should implement this!")
+
+    # Run `producer` once per key; concurrent callers with the same key wait for its result.
+    # If the producer fails, the error is cached too and re-raised for every waiter,
+    # so nobody waits for a value that will never be set.
+    async def cached_call(self, key, producer, timeout: float):
+        try:
+            is_result_present, cached_result = await self._cache.get_and_await(
+                key, create_new_awaitable=True, timeout=timeout
+            )
+        except asyncio.TimeoutError:
+            is_result_present = False
+        if is_result_present:
+            if isinstance(cached_result, _CachedFailure):
+                raise cached_result.exception
+            return cached_result
+        try:
+            result = await producer()
+        except Exception as exception:
+            await self._cache.set(key, _CachedFailure(exception))
+            raise
+        await self._cache.set(key, result)
+        return result
 
     async def handle_unpredicted_response(self, url, params, resp, **kwargs) -> bool:
         raise Exception(

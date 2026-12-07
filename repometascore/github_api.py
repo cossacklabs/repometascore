@@ -329,27 +329,15 @@ class GithubAPI(AbstractAPI):
     # expected data
     # https://docs.github.com/en/rest/orgs/orgs#get-an-organization
     async def get_company_info(self, company_url) -> Dict:
-        try:
-            # set timeout to ALLOWED_TIME_TO_WAIT + 120
-            # as because if there is token expiration - we need to await some time
-            # before getting a new response after token reset
-            # by default we are waiting 200 minutes, as it is a little bit
-            # of overkill, and can be considered as infinity by that time
-            # should be set to much lower value in future updates
-            is_result_present, cached_result = await self._cache.get_and_await(
-                company_url, create_new_awaitable=True, timeout=self.allowed_time_to_wait
+        async def fetch():
+            company_resp = await self.request(
+                method=HTTP_METHOD.GET,
+                url=company_url,
             )
-        except asyncio.TimeoutError:
-            is_result_present = False
-        if is_result_present:
-            return cached_result
-        company_resp = await self.request(
-            method=HTTP_METHOD.GET,
-            url=company_url,
-        )
-        company_info = await company_resp.json()
-        await self._cache.set(company_url, company_info)
-        return company_info
+            return await company_resp.json()
+        # wait up to ALLOWED_TIME_TO_WAIT: the request filling the entry may itself be
+        # waiting for a token reset; failures are passed to waiters right away
+        return await self.cached_call(company_url, fetch, timeout=self.allowed_time_to_wait)
 
     async def get_random_token(self) -> str:
         remaining_tokens = []
