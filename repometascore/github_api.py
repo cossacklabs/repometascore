@@ -128,7 +128,7 @@ class GithubAPI(AbstractAPI):
         resp_json = await resp.json()
         if isinstance(resp_json, dict):
             if resp_json.get('message', "") == self.EXCEEDED_SECONDARY_MSG:
-                return True
+                return self.RATE_LIMITED
             elif self.EXCEEDED_RATE_LIMIT_MSG in resp_json.get('message', ""):
                 raise TokenExceededRateLimit(resp_json.get('message', ""))
         await self.handle_unpredicted_response(resp=resp, **kwargs)

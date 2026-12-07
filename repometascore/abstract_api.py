@@ -8,7 +8,14 @@ import aiohttp
 from .cache import Cache
 
 
+class RetriesExhausted(Exception):
+    pass
+
+
 class AbstractAPI(ABC):
+    # A response handler returns True to retry the request (counted against max_retries),
+    # RATE_LIMITED to wait and retry without counting, or a falsy value to accept the response.
+    RATE_LIMITED = 'rate_limited'
     max_retries: int
     min_await: float
     max_await: float
@@ -56,7 +63,10 @@ class AbstractAPI(ABC):
         return False
 
     async def request(self, method, url, params=None, data=None, headers=None) -> aiohttp.ClientResponse:
+        # `retry` grows on every attempt and drives the backoff;
+        # `counted_retries` grows only on retries limited by max_retries.
         retry = 0
+        counted_retries = 0
         while True:
             retry += 1
             try:
@@ -82,7 +92,11 @@ class AbstractAPI(ABC):
                         headers=headers,
                         resp_data=resp_data
                     )
+                    if need_retry == self.RATE_LIMITED:
+                        await self.request_limit_timeout_and_await(retry_num=retry)
+                        continue
                     if need_retry:
+                        counted_retries = self.__count_retry(counted_retries, method, url)
                         await self.request_limit_timeout_and_await(retry_num=retry)
                         continue
                     break
@@ -91,9 +105,16 @@ class AbstractAPI(ABC):
                     as exception:
                 self.print(f"AbstractAPI.request({method}, {url}, {params}, {data}, {headers})."
                            f" Raised an exception: \n{exception}", verbose_level=4)
+                counted_retries = self.__count_retry(counted_retries, method, url)
                 await self.request_limit_timeout_and_await(retry_num=retry)
                 continue
         return resp
+
+    def __count_retry(self, counted_retries: int, method, url) -> int:
+        counted_retries += 1
+        if counted_retries > self.max_retries:
+            raise RetriesExhausted(f"{method} {url}: gave up after {self.max_retries} retries")
+        return counted_retries
 
     # will sleep current async flow on time
     # based on retry number
