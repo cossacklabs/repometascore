@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import json
 import os
+import sys
 import time
 from typing import List, Tuple
 
@@ -78,20 +79,21 @@ async def main():
     if args.verbose:
         print("Got result from the program. Processing output!")
         print(separator)
+    exit_code = 0
     for is_success, repoResult in repos_result_list:
-        if is_success is True:
-            repo_output = repoResult.get_verbose_output(verbose_level=args.verbose, output_type=args.outputType)
-            if args.outputType == 'human':
-                if args.outputfile:
-                    str_result.append(repo_output)
-                    str_result.extend(separator for _ in range(1 + args.verbose))
-                else:
-                    print(repo_output)
-                    print("\n".join([separator for _ in range(1 + args.verbose)]))
-            elif args.outputType == 'json':
-                json_output.append(repo_output)
-        else:
-            raise Exception("Some error occurred while scanning repo. Sorry.")
+        # failed repositories are reported in the output instead of being dropped
+        if not is_success:
+            exit_code = 1
+        repo_output = repoResult.get_verbose_output(verbose_level=args.verbose, output_type=args.outputType)
+        if args.outputType == 'human':
+            if args.outputfile:
+                str_result.append(repo_output)
+                str_result.extend(separator for _ in range(1 + args.verbose))
+            else:
+                print(repo_output)
+                print("\n".join([separator for _ in range(1 + args.verbose)]))
+        elif args.outputType == 'json':
+            json_output.append(repo_output)
 
     if args.outputType == 'json':
         if args.outputfile:
@@ -110,8 +112,8 @@ async def main():
         print(f"--- {end_time - start_time} seconds ---")
 
     await risky_code_hunter.close()
-    return
+    return exit_code
 
 
 if __name__ == '__main__':
-    asyncio.run(main())
+    sys.exit(asyncio.run(main()))

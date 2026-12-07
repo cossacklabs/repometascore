@@ -85,3 +85,30 @@ async def test_unexpected_contributor_error_does_not_fail_repo(scanner, monkeypa
     out = repo.get_verbose_output(verbose_level=0, output_type='json')
     assert out['errors'] == ["alice: contributor: KeyError: 'unexpected payload'"]
     assert 'data for 1 contributor(s) is incomplete' in repo.get_verbose_output(verbose_level=0, output_type='human')
+
+
+async def test_failed_repo_is_reported_in_input_order(scanner):
+    with aioresponses() as m:
+        m.get(re.compile(rf'{API}/repos/acme/missing/contributors\b.*'), status=404, payload={'message': 'Not Found'})
+        mock_repo(m, {'alice': {}})
+        results = await scanner.scan_repos(['https://github.com/acme/missing', f'https://github.com/{REPO}'])
+    (ok_missing, failed), (ok_widget, repo) = results
+    assert ok_missing is False and ok_widget is True
+    assert failed.get_verbose_output(output_type='json') == {
+        'repository': 'https://github.com/acme/missing', 'error': 'PageNotFound: Error, 404 status!'}
+    assert repo.repo_name == 'widget'
+
+
+async def test_cli_exits_non_zero_when_a_repo_fails(config_file, default_config, monkeypatch, capsys):
+    import sys
+    import repometascore.__main__ as cli
+    config = config_file({**default_config, 'git_tokens': ['test']})
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--config', config, '--outputType', 'json',
+                                      '--url', 'https://github.com/acme/missing', f'https://github.com/{REPO}'])
+    with aioresponses() as m:
+        m.get(re.compile(rf'{API}/repos/acme/missing/contributors\b.*'), status=404, payload={'message': 'Not Found'})
+        mock_repo(m, {'alice': {}})
+        assert await cli.main() == 1
+    import json
+    out = json.loads(capsys.readouterr().out)
+    assert [r['repository'] for r in out] == ['https://github.com/acme/missing', f'https://github.com/{REPO}']

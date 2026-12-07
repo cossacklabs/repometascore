@@ -62,6 +62,8 @@ python3 -m repometascore --url https://github.com/yandex/yandex-tank --tokenfile
 
 Enjoy the output and make decision whether to use this repository for your project.
 
+If a repository cannot be scanned (wrong URL, deleted repo, API errors), it is listed in the output with the error and the program exits with code `1`. If some data about a contributor could not be collected, the report warns that the score may be too low, and JSON output lists the details in `errors`.
+
 ## Customisation
 
 You can create your own configuration with specific rules in it, and specific your GitHub security token in that configuration file.
