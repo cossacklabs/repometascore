@@ -141,3 +141,14 @@ async def test_russian_zones_in_blog(score, blog, hit):
 async def test_unicode_variants_match(score, location):
     c = await score(location=location)
     assert c.risk_rating >= 1.0
+
+
+@pytest.mark.parametrize('location', ['Saint-Petersburg', 'Engineer\nMoscow', 'Khanty Mansiysk', 'Ростов-на-Дону'])
+async def test_location_words_are_split_on_any_separator(score, location):
+    c = await score(location=location)
+    assert c.risk_rating >= 1.0
+
+
+async def test_location_country_code_alone_is_weak(score):
+    c = await score(location='Somewhere, RU')
+    assert 0 < c.risk_rating < 1.0

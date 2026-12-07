@@ -1,6 +1,5 @@
 import asyncio
 import json
-import re
 import sys
 from typing import List, Dict, Tuple, Iterable, Union
 from urllib.parse import urlparse
@@ -8,7 +7,7 @@ from urllib.parse import urlparse
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
 from .domains import domain_matches, email_domain, url_host
-from .text import normalize_text
+from .text import normalize_text, word_phrase
 from .request_manager import RequestManager
 from .risky_repo import Repo
 from .triggered_rule import TriggeredRule
@@ -65,7 +64,6 @@ class RepoMetaScore:
     request_manager: RequestManager
     verbose: int
     config: Dict
-    compiled_regex_pattern: re.Pattern
 
     def __init__(self, config, git_tokens=None, verbose: int = 0, twitter_enabled: bool = None):
         self.__load_config(config)
@@ -76,7 +74,6 @@ class RepoMetaScore:
         self.request_manager = RequestManager(self.config, verbose=verbose)
         self.repo_list = []
         self.verbose = verbose
-        self.compiled_regex_pattern = re.compile(r"[!@#$%^&*()\[\]{};:,./<>?|`~=_+]")
         return
 
     # load config via config file
@@ -347,17 +344,24 @@ class RepoMetaScore:
             triggered_rules.extend(await handler(biography.lower(), bio_rules))
         return triggered_rules
 
+    # Whole-word matching: the trigger's words must appear in the value as consecutive words.
+    # Punctuation, hyphens and line breaks separate words ('Saint-Petersburg' matches
+    # 'saint petersburg', 'Engineer\nMoscow' matches 'moscow'), and 'rus' does not match 'Rust'.
+    # Triggers padded with spaces (' ru ') are word-boundary patterns for substring rules
+    # and are skipped here.
     async def __check_field_rules_full_phrase(self, value, field) -> List[TriggeredRule]:
-        value_modified = self.compiled_regex_pattern.sub(" ", normalize_text(value))
-        value_modified = ''.join((' ', value_modified, ' '))
+        value_phrase = word_phrase(value)
         trig_rule_list: List[TriggeredRule] = []
+        if not value_phrase:
+            return trig_rule_list
         for rule in field['rules']:
             if rule.get('match') == 'domain':
                 continue
             for trigger in rule['triggers']:
-                trigger_modified = self.compiled_regex_pattern.sub(" ", normalize_text(trigger))
-                trigger_modified = ''.join((' ', trigger_modified, ' '))
-                if trigger_modified in value_modified:
+                if trigger != trigger.strip():
+                    continue
+                trigger_phrase = word_phrase(trigger)
+                if trigger_phrase and trigger_phrase in value_phrase:
                     trig_rule = TriggeredRule(
                         field_name=field['name'],
                         type_verbal=rule['type'],
