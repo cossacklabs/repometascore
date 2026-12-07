@@ -314,11 +314,21 @@ class GithubAPI(AbstractAPI):
     # expected data
     # https://docs.github.com/en/rest/orgs/orgs#list-organizations-for-a-user
     async def get_user_companies_info(self, user_url) -> List[Dict]:
-        companies_resp = await self.request(
-            method=HTTP_METHOD.GET,
-            url=user_url + "/orgs",
-        )
-        companies = await companies_resp.json()
+        # GitHub returns 30 organizations per page by default
+        per_page = 100
+        page_num = 1
+        companies = []
+        while True:
+            companies_resp = await self.request(
+                method=HTTP_METHOD.GET,
+                url=user_url + "/orgs",
+                params={'per_page': per_page, 'page': page_num},
+            )
+            page = await companies_resp.json()
+            companies += page
+            if len(page) < per_page:
+                break
+            page_num += 1
         tasks = []
         for company in companies:
             tasks.append(self.get_company_info(company['url']))
@@ -330,10 +340,14 @@ class GithubAPI(AbstractAPI):
     # https://docs.github.com/en/rest/orgs/orgs#get-an-organization
     async def get_company_info(self, company_url) -> Dict:
         async def fetch():
-            company_resp = await self.request(
-                method=HTTP_METHOD.GET,
-                url=company_url,
-            )
+            try:
+                company_resp = await self.request(
+                    method=HTTP_METHOD.GET,
+                    url=company_url,
+                )
+            except PageNotFound:
+                # deleted or renamed organization: nothing to collect
+                return {}
             return await company_resp.json()
         # wait up to ALLOWED_TIME_TO_WAIT: the request filling the entry may itself be
         # waiting for a token reset; failures are passed to waiters right away
