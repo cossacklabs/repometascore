@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 import time
@@ -26,6 +27,8 @@ class TwitterAPI(AbstractAPI):
     USERNAME_RE = re.compile(r'^[A-Za-z0-9_]{1,15}$')
     # a rate limit window ends this soon: wait for it; a later end disables lookups for the run
     MAX_RATE_LIMIT_WAIT = 60
+    # 429s in a row after which lookups are disabled: X keeps refusing although the window ended
+    MAX_RATE_LIMITED_IN_A_ROW = 3
     enabled: bool
 
     def __init__(self, session: aiohttp.ClientSession = None, config: Dict = None, verbose: int = 0):
@@ -34,6 +37,7 @@ class TwitterAPI(AbstractAPI):
         super().__init__(session=session, config=config, verbose=verbose)
         self.bearer_token = (config.get('twitter_bearer_token') or os.environ.get('TWITTER_BEARER_TOKEN') or '').strip()
         self.enabled = bool(config.get('twitter_enabled', False))
+        self.rate_limited_in_a_row = 0
 
     def create_response_handlers(self) -> Dict:
         return {
@@ -50,8 +54,9 @@ class TwitterAPI(AbstractAPI):
         if self.enabled and not self.bearer_token:
             # X is an optional source: continue the scan without it
             self.enabled = False
+            # shown at every verbosity: the user asked for --twitter and gets no X data
             self.print("Twitter lookups need an X API bearer token (twitter_bearer_token or TWITTER_BEARER_TOKEN), "
-                       "continuing without them")
+                       "continuing without them", verbose_level=0)
         return True
 
     # 401: the token is wrong or revoked; 403: the app's plan does not include this endpoint
@@ -69,7 +74,19 @@ class TwitterAPI(AbstractAPI):
             wait = None
         if wait is None or wait > self.MAX_RATE_LIMIT_WAIT:
             raise TwitterUnavailable("X API rate limit or monthly cap reached")
+        self.rate_limited_in_a_row += 1
+        if self.rate_limited_in_a_row > self.MAX_RATE_LIMITED_IN_A_ROW:
+            raise TwitterUnavailable("X API keeps answering 429 after its rate limit window ended")
+        # wait until the window ends; retrying earlier only collects more 429s
+        await self._sleep(max(wait, 1.0))
         return self.RATE_LIMITED
+
+    async def handle_response_200(self, **kwargs):
+        self.rate_limited_in_a_row = 0
+        return await super().handle_response_200(**kwargs)
+
+    async def _sleep(self, seconds: float):
+        await asyncio.sleep(seconds)
 
     # {'name': ..., 'location': ..., 'bio': ...} of the account, {} if it does not exist or X is unavailable.
     # Response of the lookup:
@@ -92,7 +109,7 @@ class TwitterAPI(AbstractAPI):
                 user = (await response.json()).get('data') or {}
             except TwitterUnavailable as exception:
                 self.enabled = False
-                self.print(f"Twitter lookups are disabled for this run: {exception}")
+                self.print(f"Twitter lookups are disabled for this run: {exception}", verbose_level=0)
                 return {}
             except Exception as exception:
                 self.print(f"TwitterAPI.get_twitter_account_info({twitter_username}). Raised an exception: "

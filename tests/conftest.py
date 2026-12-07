@@ -5,6 +5,7 @@ import pytest
 
 from repometascore.abstract_api import AbstractAPI
 from repometascore.github_api import GithubAPI
+from repometascore.twitter_api import TwitterAPI
 
 DEFAULT_CONFIG = os.path.join(os.path.dirname(__file__), '..', 'repometascore', 'data', 'config.json')
 
@@ -18,6 +19,7 @@ def no_backoff(monkeypatch):
     async def fake_sleep(self, seconds):
         sleeps.append(seconds)
     monkeypatch.setattr(GithubAPI, '_sleep', fake_sleep)
+    monkeypatch.setattr(TwitterAPI, '_sleep', fake_sleep)
     return sleeps
 
 

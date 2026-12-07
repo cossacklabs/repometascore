@@ -80,12 +80,29 @@ async def test_long_rate_limit_turns_lookups_off(fake_session, fake_response):
     assert api.enabled is False and session.calls == 1
 
 
-async def test_short_rate_limit_is_waited_out(fake_session, fake_response):
-    session = fake_session(lambda n, **kw: fake_response(429, {}, {'retry-after': '2'}) if n == 1
+async def test_short_rate_limit_is_waited_out(fake_session, fake_response, no_backoff):
+    session = fake_session(lambda n, **kw: fake_response(429, {}, {'retry-after': '20'}) if n == 1
                            else fake_response(200, USER))
     api = TwitterAPI(session=session, config=ON)
     assert (await api.get_twitter_account_info('someone'))['name'] == 'Some One'
     assert session.calls == 2
+    assert no_backoff == [20]  # the wait X asked for, not the generic backoff
+
+
+async def test_429_after_the_window_ended_gives_up(fake_session, fake_response):
+    import time
+    ended = str(int(time.time()) - 5)
+    session = fake_session(lambda n, **kw: fake_response(429, {}, {'x-rate-limit-reset': ended}))
+    api = TwitterAPI(session=session, config=ON)
+    assert await api.get_twitter_account_info('someone') == {}
+    assert api.enabled is False
+    assert session.calls == TwitterAPI.MAX_RATE_LIMITED_IN_A_ROW + 1
+
+
+async def test_missing_token_is_reported_at_default_verbosity(capsys):
+    api = TwitterAPI(session=object(), config={'twitter_enabled': True})
+    await api.initialize_tokens()
+    assert 'bearer token' in capsys.readouterr().err
 
 
 @pytest.mark.parametrize('handle', ['../users/me', 'name with space', 'a' * 16, ''])
