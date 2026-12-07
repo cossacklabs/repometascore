@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
 from .domains import domain_matches, email_domain, url_host
+from .text import normalize_text
 from .request_manager import RequestManager
 from .risky_repo import Repo
 from .triggered_rule import TriggeredRule
@@ -347,14 +348,14 @@ class RepoMetaScore:
         return triggered_rules
 
     async def __check_field_rules_full_phrase(self, value, field) -> List[TriggeredRule]:
-        value_modified = self.compiled_regex_pattern.sub(" ", value)
+        value_modified = self.compiled_regex_pattern.sub(" ", normalize_text(value))
         value_modified = ''.join((' ', value_modified, ' '))
         trig_rule_list: List[TriggeredRule] = []
         for rule in field['rules']:
             if rule.get('match') == 'domain':
                 continue
             for trigger in rule['triggers']:
-                trigger_modified = self.compiled_regex_pattern.sub(" ", trigger)
+                trigger_modified = self.compiled_regex_pattern.sub(" ", normalize_text(trigger))
                 trigger_modified = ''.join((' ', trigger_modified, ' '))
                 if trigger_modified in value_modified:
                     trig_rule = TriggeredRule(
@@ -369,12 +370,13 @@ class RepoMetaScore:
         return trig_rule_list
 
     async def __check_field_rules_substr(self, value, field) -> List[TriggeredRule]:
+        value_normalized = normalize_text(value)
         trig_rule_list: List[TriggeredRule] = []
         for rule in field['rules']:
             if rule.get('match') == 'domain':
                 continue
             for trigger in rule['triggers']:
-                if trigger in value:
+                if normalize_text(trigger) in value_normalized:
                     trig_rule = TriggeredRule(
                         field_name=field['name'],
                         type_verbal=rule['type'],

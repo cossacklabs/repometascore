@@ -135,3 +135,9 @@ async def test_mail_providers(score, email, hit):
 async def test_russian_zones_in_blog(score, blog, hit):
     c = await score(blog=blog)
     assert (c.risk_rating >= 1.0) is hit
+
+
+@pytest.mark.parametrize('location', ['ＭＯＳＣＯＷ', 'Озёрск'])
+async def test_unicode_variants_match(score, location):
+    c = await score(location=location)
+    assert c.risk_rating >= 1.0
