@@ -92,7 +92,7 @@ class RepoMetaScore:
     config: Dict
 
     def __init__(self, config, git_tokens=None, verbose: int = 0, twitter_enabled: bool = None,
-                 http_cache_path: str = None):
+                 http_cache_path: str = None, social_lookups: bool = None):
         self.__load_config(config)
         if isinstance(git_tokens, List):
             self.config['git_tokens'] = git_tokens
@@ -100,6 +100,8 @@ class RepoMetaScore:
             self.config['twitter_enabled'] = twitter_enabled
         if http_cache_path:
             self.config['http_cache_path'] = http_cache_path
+        if social_lookups is not None:
+            self.config['social_lookups'] = social_lookups
         self.request_manager = RequestManager(self.config, verbose=verbose)
         self.repo_list = []
         self.verbose = verbose

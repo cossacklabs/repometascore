@@ -2,7 +2,7 @@ import asyncio
 from typing import List, Dict, Set, Tuple
 from urllib.parse import urlparse
 
-from .domains import email_domain, url_host
+from .domains import email_domain, find_links, url_host
 from .github_api import GithubAPI
 from .request_manager import RequestManager
 from .text import normalize_text
@@ -206,7 +206,32 @@ class Contributor:
         for source, result in zip(sources, results):
             if isinstance(result, Exception):
                 self.add_error(source, result)
+        # needs the links collected above
+        if request_manager.profile_providers:
+            await self.fill_with_linked_profiles(request_manager.profile_providers)
         return self
+
+    # Read public profiles the contributor links to (Bluesky, DEV.to, ...) and add their
+    # name, bio and location; links found there are kept but not followed.
+    async def fill_with_linked_profiles(self, providers):
+        candidates = set(self.social_links) | {self.blog} | {link for bio in self.bio for link in find_links(bio)}
+        links = sorted(link for link in candidates if link and providers.match(link))
+        results = await asyncio.gather(*(providers.lookup(link) for link in links), return_exceptions=True)
+        for link, result in zip(links, results):
+            if isinstance(result, Exception):
+                self.add_error('linked_profiles', result)
+                continue
+            if not result:
+                continue
+            platform = result['platform']
+            for key, target in (('name', self.names), ('bio', self.bio), ('location', self.location)):
+                value = result.get(key)
+                if isinstance(value, str) and value.strip():
+                    target.add(value.strip())
+                    self.add_source(value.strip(), platform)
+            for found in result.get('links') or []:
+                if isinstance(found, str) and found:
+                    self.add_social_link(found, platform)
 
     def add_source(self, value: str, source: str):
         if value:
