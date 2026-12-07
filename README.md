@@ -72,6 +72,16 @@ In JSON output every triggered rule has `rule_id` and `sources`: where the match
 
 Repository-level problems are reported the same way, as `repository: ...` entries in `errors`. If GitHub has not computed commit statistics for the repository yet (it answers `202` for a while on repositories nobody has looked at recently), JSON output has `"stats_unavailable": true` and the score uses only commit and contributor counts; run the scan again later for the full score.
 
+The `-v` output also explains the score: `score_breakdown` has the ratios averaged into it and the owner multiplier, `rules_summary` counts the risky contributors each rule fired for.
+
+## Data handling
+
+- **What is contacted.** Only the GitHub API (`api.github.com`), with your token. With `--twitter` (or `twitter_enabled`), also Twitter's web API (`api.twitter.com`) for contributors who list a Twitter handle. No whois, DNS or other third-party lookups are made, and nothing is sent anywhere else.
+- **What is collected.** Public data of the repository's contributors: profile fields (name, location, bio, company, blog, Twitter handle), public organizations' locations, and the author names, emails and messages of their commits in the scanned repository. It is kept in memory for the scan only; nothing is cached on disk.
+- **What is reported.** From `-vv` up the report has the collected profile data of risky contributors (with `-vvv`, of all contributors) and the value each rule matched. Add `--hide-pii` to leave names, emails, locations, bios and matched values out, e.g. for a report that is shared further: it then has logins, profile URLs, commit counts, rule ids, triggers, weights and sources only. Commit messages are never output.
+- **Output file.** A new `--outputfile` is created readable by its owner only (mode `0600`).
+- **What a finding means.** A triggered rule is a signal for a reviewer, not a verdict about a person. Location, email domains and language are weak evidence of affiliation; check before acting on them.
+
 ## Customisation
 
 You can create your own configuration with specific rules in it, and specific your GitHub security token in that configuration file.
