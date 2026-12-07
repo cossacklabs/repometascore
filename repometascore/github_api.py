@@ -6,6 +6,7 @@ import random
 import time
 from collections import namedtuple
 from typing import Dict, List
+from urllib.parse import urlparse
 
 import aiohttp
 
@@ -137,10 +138,10 @@ class GithubAPI(AbstractAPI):
                     return False
                 else:
                     await self._cache.set(key, self.Handler202State(cached_res.lock, cached_res.retry_counter + 1))
-                    return True
+                    return self.POLL
         else:
             await self._cache.set(key, self.Handler202State(asyncio.Lock(), 1))
-            return True
+            return self.POLL
 
     # returned only in cases of invalid GitHub Token
     async def handle_response_401(self, resp, **kwargs):
@@ -587,6 +588,10 @@ class GithubAPI(AbstractAPI):
             cached = self.http_cache.get(cache_key)
             if cached:
                 headers['If-None-Match'] = cached[0]
+        # URLs also come from response bodies (and from the --cache file): the token goes to the API only
+        parsed = urlparse(url)
+        if parsed.scheme != 'https' or parsed.hostname != 'api.github.com':
+            raise ValueError(f"refusing to send the GitHub token to {parsed.scheme}://{parsed.hostname}")
         while True:
             headers['Authorization'] = await self.get_random_token()
             try:

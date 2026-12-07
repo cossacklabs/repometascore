@@ -24,6 +24,9 @@ class AbstractAPI(ABC):
     # A response handler returns True to retry the request (counted against max_retries),
     # RATE_LIMITED to wait and retry without counting, or a falsy value to accept the response.
     RATE_LIMITED = 'rate_limited'
+    # the server is still preparing the answer (GitHub stats 202): wait and ask again without
+    # spending a retry; the handler itself limits how many times it asks
+    POLL = 'poll'
     max_retries: int
     min_await: float
     max_await: float
@@ -127,7 +130,7 @@ class AbstractAPI(ABC):
                         resp_data=resp_data
                     )
                 # the slot and the connection are released here, before any wait
-                if need_retry == self.RATE_LIMITED:
+                if need_retry in (self.RATE_LIMITED, self.POLL):
                     await self.request_limit_timeout_and_await(retry_num=retry)
                     continue
                 if need_retry:
@@ -172,7 +175,8 @@ class AbstractAPI(ABC):
     # every retry and is capped at `max_await`; jitter spreads concurrent retries.
     # retry 1: [min, 2*min], retry 2: [2*min, 4*min], ... all capped at max_await.
     def request_limit_timeout(self, retry_num) -> float:
-        base = min(self.min_await * 2 ** (max(retry_num, 1) - 1), self.max_await)
+        # the exponent is clamped: a request rate-limited for hours must not overflow a float
+        base = min(self.min_await * 2 ** min(max(retry_num, 1) - 1, 32), self.max_await)
         return random.uniform(base, min(2 * base, self.max_await))
 
     # diagnostics go to stderr, stdout is kept for the report
