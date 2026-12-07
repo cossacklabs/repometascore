@@ -66,10 +66,10 @@ async def test_infrastructure_is_a_separate_category(config_file, default_config
     alice, bob = sorted(repo.contributors_list, key=lambda c: c.login)
     hits = sorted((r.rule_id, r.trigger, r.value) for r in bob.triggered_rules if r.category == 'infra')
     assert hits == [
-        ('infrastructure.asn_country', 'RU', 'AS13238 RU (mx.yandex.net, bobmail.org)'),
-        ('infrastructure.provider', 'reg.ru', 'ns1.reg.ru (NS of bobmail.org)'),
-        ('infrastructure.provider', 'reg.ru', 'ns2.reg.ru (NS of bobmail.org)'),
-        ('infrastructure.provider', 'yandex.net', 'mx.yandex.net (MX of bobmail.org)'),
+        ('infrastructure.asn_country', 'RU', 'bobmail.org: AS13238 RU (mx.yandex.net)'),
+        # both NS hosts at the same provider are one row
+        ('infrastructure.provider', 'reg.ru', 'bobmail.org: NS ns1.reg.ru, NS ns2.reg.ru'),
+        ('infrastructure.provider', 'yandex.net', 'bobmail.org: MX mx.yandex.net'),
     ]
     assert bob.infrastructure_exposure == 1.0 and bob.risk_rating == 0 and repo.risky_contributors_list == []
     assert alice.infrastructure_exposure == 0
