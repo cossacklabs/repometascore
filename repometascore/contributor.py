@@ -9,6 +9,9 @@ from .text import normalize_text
 from .triggered_rule import TriggeredRule
 from .twitter_api import TwitterAPI
 
+# longest name, bio or location taken from a linked profile (GitHub's own bio is at most 160)
+MAX_LINKED_TEXT = 2000
+
 
 class Contributor:
     # main contributor arguments
@@ -237,8 +240,10 @@ class Contributor:
             for key, target in (('name', self.names), ('bio', self.bio), ('location', self.location)):
                 value = result.get(key)
                 if isinstance(value, str) and value.strip():
-                    target.add(value.strip())
-                    self.add_source(value.strip(), platform)
+                    # profile texts elsewhere are short: a long one is cut, which also bounds rule matching
+                    value = value.strip()[:MAX_LINKED_TEXT]
+                    target.add(value)
+                    self.add_source(value, platform)
             for found in result.get('links') or []:
                 if isinstance(found, str) and found:
                     self.add_social_link(found, platform)

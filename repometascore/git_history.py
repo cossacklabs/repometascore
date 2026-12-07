@@ -66,7 +66,7 @@ async def load_history(repo_author: str, repo_name: str, timeout: float = CLONE_
                    f'https://github.com/{repo_author}/{repo_name}.git', os.path.join(directory, 'repo.git'),
                    timeout=timeout)
         output = await _run('git', '--git-dir', os.path.join(directory, 'repo.git'), 'log',
-                            '--format=%aE%x09%ad', '--date=raw', timeout=timeout)
+                            '--format=%ae%x09%ad', '--date=raw', timeout=timeout)
     finally:
         shutil.rmtree(directory, ignore_errors=True)
     return parse_log(output.decode('utf-8', 'replace'))
@@ -84,6 +84,12 @@ def constant_utc_plus_3(commits: List[Tuple[int, int]]) -> bool:
     central Europe at +01:00 in winter, so only December to February commits are
     counted. Turkey, Belarus, the Gulf and East Africa are at +03:00 too: a weak hint.
     """
+    at_plus_3, winter = winter_offsets(commits)
+    return winter >= MIN_WINTER_COMMITS and at_plus_3 / winter >= MIN_SHARE
+
+
+def winter_offsets(commits: List[Tuple[int, int]]) -> Tuple[int, int]:
+    """(winter commits at +03:00, all winter commits)."""
     winter = [offset for when, offset in commits
               if datetime.datetime.fromtimestamp(when, datetime.timezone.utc).month in WINTER_MONTHS]
-    return len(winter) >= MIN_WINTER_COMMITS and sum(o == 180 for o in winter) / len(winter) >= MIN_SHARE
+    return sum(o == 180 for o in winter), len(winter)

@@ -3,8 +3,11 @@ import re
 from typing import List
 from urllib.parse import urlparse
 
-# a link in free text: optional scheme, two or more labels, optional path
-_LINK = re.compile(r'(?:https?://)?(?:[\w-]+\.)+[^\W\d_]{2,}(?:/[^\s<>"\')]*)?', re.UNICODE)
+# a link in free text: optional scheme, two or more labels, a letter or punycode TLD, optional path.
+# It starts only where a word starts, so a long run like 'a.a.a...' is scanned once, not once per
+# letter; a match followed by '@' is the local part of an email address, not a link.
+_LINK = re.compile(r'(?<![\w.@/-])(?:https?://)?(?:[\w-]+\.)+(?:xn--[a-z0-9-]+|[^\W\d_]{2,})(?![\w@-])'
+                   r'(?:/[^\s<>"\')]*)?', re.UNICODE)
 
 
 def _label_to_unicode(label: str) -> str:

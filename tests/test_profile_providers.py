@@ -103,3 +103,29 @@ async def test_no_lookups_by_default(scanner):
         mock_repo(m, {'bob': {'location': 'Berlin'}})
         await scanner.scan_repos([f'https://github.com/{REPO}'])
         assert not [k for k in m.requests if 'dev.to' in str(k[1])]
+
+
+async def test_answer_split_across_chunks_is_read_whole(monkeypatch):
+    class Content:
+        def __init__(self):
+            self.parts = [b'{"name": "A", ', b'"summary": "hi", ', b'"location": "Kazan"}']
+
+        async def read(self, n=-1):
+            return self.parts.pop(0) if self.parts else b''
+
+    class Resp:
+        status = 200
+        content = Content()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class Session:
+        def get(self, *args, **kwargs):
+            return Resp()
+
+    result = await ProfileProviders(Session()).lookup('https://dev.to/alice')
+    assert result['location'] == 'Kazan'

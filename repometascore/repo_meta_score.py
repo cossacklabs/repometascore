@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
 from .domains import domain_matches, email_domain, find_links, normalize_domain, url_host
-from .git_history import constant_utc_plus_3, load_history
+from .git_history import constant_utc_plus_3, load_history, winter_offsets
 from .infrastructure import own_domains
 from .sanctions import Sanctions
 from .language import is_russian, russian_share
@@ -224,8 +224,9 @@ class RepoMetaScore:
             if not any(error.startswith('history:') for error in repo_scan.errors):
                 repo_scan.add_error('history', exception)
             return
-        for email in contributor.emails:
-            contributor.commit_offsets.extend(history.get(email.strip().lower(), []))
+        # 'Ivan@Example.com' and 'ivan@example.com' are one history key: add its commits once
+        for email in sorted({email.strip().lower() for email in contributor.emails}):
+            contributor.commit_offsets.extend(history.get(email, []))
 
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):
         try:
@@ -272,11 +273,12 @@ class RepoMetaScore:
     def __check_timezone(contributor: Contributor, field: Dict) -> List[TriggeredRule]:
         if not constant_utc_plus_3(contributor.commit_offsets):
             return []
+        at_plus_3, winter = winter_offsets(contributor.commit_offsets)
         triggered = []
         for rule in field['rules']:
             if 'msk' in rule['triggers']:
                 rule_hit = TriggeredRule(field_name=field['name'], type_verbal=rule['type'], trigger='msk',
-                                         value=f"+03:00 in winter ({len(contributor.commit_offsets)} commits)",
+                                         value=f"+03:00 in winter ({at_plus_3} of {winter} winter commits)",
                                          risk_value=rule['risk_value'], rule_id=rule.get('id'))
                 rule_hit.sources = ['history']
                 triggered.append(rule_hit)

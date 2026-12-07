@@ -183,7 +183,13 @@ class ProfileProviders:
             ) as resp:
                 if resp.status != 200:
                     return None
-                raw = await resp.content.read(MAX_RESPONSE_BYTES + 1)
+                # read() returns what has arrived so far: read until the end or the size limit
+                raw = b''
+                while len(raw) <= MAX_RESPONSE_BYTES:
+                    chunk = await resp.content.read(MAX_RESPONSE_BYTES + 1 - len(raw))
+                    if not chunk:
+                        break
+                    raw += chunk
         if len(raw) > MAX_RESPONSE_BYTES:
             return None
         try:
