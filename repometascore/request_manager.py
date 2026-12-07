@@ -4,6 +4,7 @@ from typing import Dict
 import aiohttp
 
 from .github_api import GithubAPI
+from .infrastructure import Infrastructure
 from .profile_providers import ProfileProviders
 from .twitter_api import TwitterAPI
 
@@ -24,6 +25,7 @@ class RequestManager:
         self.twitter_api = TwitterAPI(session=self.__session, config=config, verbose=verbose)
         # other platforms are contacted only when asked for
         self.profile_providers = ProfileProviders(self.__session) if config.get('social_lookups') else None
+        self.infrastructure = Infrastructure() if config.get('infra_lookups') else None
 
         return
 

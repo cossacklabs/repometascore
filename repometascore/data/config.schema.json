@@ -26,11 +26,11 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio", "russian_text", "social"]
+            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio", "russian_text", "social", "infrastructure"]
           },
           "category": {
-            "enum": ["risk", "social"],
-            "description": "risk (default): hits count towards the contributor's risk rating; social: reported apart as social_exposure"
+            "enum": ["risk", "social", "infra"],
+            "description": "risk (default): hits count towards the contributor's risk rating; social and infra: reported apart"
           },
           "rules": {
             "type": "array",
@@ -43,8 +43,8 @@
                 "type": {"type": "string"},
                 "risk_value": {"type": "number"},
                 "match": {
-                  "enum": ["text", "word", "domain"],
-                  "description": "text (default): match inside the value; word: match whole words; domain: triggers are domains or zones compared by whole labels with the email domain or blog host"
+                  "enum": ["text", "word", "domain", "country"],
+                  "description": "text (default): match inside the value; word: match whole words; domain: triggers are domains or zones compared by whole labels with the email domain or blog host; country: ISO country codes (infrastructure ASN)"
                 },
                 "triggers": {
                   "type": "array",

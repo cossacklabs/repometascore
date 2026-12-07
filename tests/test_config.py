@@ -75,6 +75,6 @@ def test_short_strong_triggers_are_known():
     new = [
         (rule['id'], t) for rule, t in all_triggers()
         # domain rules compare whole labels, a short zone like 'ru' cannot match inside a word
-        if rule['risk_value'] >= 0.5 and rule.get('match') != 'domain' and len(t.strip()) < 4 and t.strip() not in KNOWN_SHORT_STRONG.get(rule['id'], ())
+        if rule['risk_value'] >= 0.5 and rule.get('match') not in ('domain', 'country') and len(t.strip()) < 4 and t.strip() not in KNOWN_SHORT_STRONG.get(rule['id'], ())
     ]
     assert new == [], "short strong trigger: add it to KNOWN_SHORT_STRONG only if it cannot collide with common words"

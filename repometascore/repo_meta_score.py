@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
 from .domains import domain_matches, email_domain, find_links, normalize_domain, url_host
+from .infrastructure import own_domains
 from .language import is_russian, russian_share
 from .text import normalize_text, word_phrase
 from .request_manager import RequestManager
@@ -92,7 +93,7 @@ class RepoMetaScore:
     config: Dict
 
     def __init__(self, config, git_tokens=None, verbose: int = 0, twitter_enabled: bool = None,
-                 http_cache_path: str = None, social_lookups: bool = None):
+                 http_cache_path: str = None, social_lookups: bool = None, infra_lookups: bool = None):
         self.__load_config(config)
         if isinstance(git_tokens, List):
             self.config['git_tokens'] = git_tokens
@@ -102,6 +103,8 @@ class RepoMetaScore:
             self.config['http_cache_path'] = http_cache_path
         if social_lookups is not None:
             self.config['social_lookups'] = social_lookups
+        if infra_lookups is not None:
+            self.config['infra_lookups'] = infra_lookups
         self.request_manager = RequestManager(self.config, verbose=verbose)
         self.repo_list = []
         self.verbose = verbose
@@ -219,8 +222,49 @@ class RepoMetaScore:
                 if any(domain_matches(url_host(link), domain) for domain in domains):
                     contributor.add_social_link(link, 'profile')
 
+    async def __collect_infrastructure(self, contributor: Contributor):
+        infrastructure = self.request_manager.infrastructure
+        if not infrastructure:
+            return
+        domains = own_domains({email_domain(email) for email in contributor.emails}, url_host(contributor.blog))
+        try:
+            results = await asyncio.gather(*(infrastructure.describe(domain) for domain in domains))
+        except Exception as exception:
+            contributor.add_error('infrastructure', exception)
+            return
+        contributor.infrastructure = dict(zip(domains, results))
+
+    # MX and NS hosts are matched as domains, ASN countries as country codes
+    @staticmethod
+    def __check_infrastructure(contributor: Contributor, field: Dict) -> List[TriggeredRule]:
+        triggered = []
+        for domain, info in sorted(contributor.infrastructure.items()):
+            for record in ('mx', 'ns'):
+                for host in info.get(record, []):
+                    for rule in field['rules']:
+                        if rule.get('match') != 'domain':
+                            continue
+                        for trigger in rule['triggers']:
+                            if domain_matches(host, trigger):
+                                triggered.append(TriggeredRule(
+                                    field_name=field['name'], type_verbal=rule['type'], trigger=trigger,
+                                    value=f"{host} ({record.upper()} of {domain})", risk_value=rule['risk_value'],
+                                    rule_id=rule.get('id')))
+            for asn, country, host in info.get('asn', []):
+                for rule in field['rules']:
+                    if rule.get('match') == 'country' and country.upper() in {t.upper() for t in rule['triggers']}:
+                        triggered.append(TriggeredRule(
+                            field_name=field['name'], type_verbal=rule['type'], trigger=country.upper(),
+                            value=f"{asn} {country} ({host}, {domain})", risk_value=rule['risk_value'],
+                            rule_id=rule.get('id')))
+        for rule in triggered:
+            rule.category = field.get('category', 'infra')
+            rule.sources = ['infrastructure']
+        return triggered
+
     async def __check_contributor(self, contributor):
         self.__collect_social_links(contributor)
+        await self.__collect_infrastructure(contributor)
         for field in self.config['fields']:
             if field['name'].lower() == 'login':
                 await self.__check_contributor_login(contributor, field, RULES_CHECK_MODE.SUB_STR)
@@ -245,6 +289,8 @@ class RepoMetaScore:
                 await self.__check_contributor_bio(contributor, field, RULES_CHECK_MODE.SUB_STR)
             elif field['name'].lower() == 'russian_text':
                 contributor.add_triggered_rules(self.__check_russian_text(contributor, field))
+            elif field['name'].lower() == 'infrastructure':
+                contributor.add_triggered_rules(self.__check_infrastructure(contributor, field))
             elif field['name'].lower() == 'social':
                 rules = []
                 for link in sorted(contributor.social_links):

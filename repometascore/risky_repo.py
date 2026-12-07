@@ -281,17 +281,20 @@ class Repo:
             'owner_min_score': self.risky_owner_min_score if self.risky_author else 0,
         }
 
-    # Accounts on platforms of a 'social' field, reported apart from the risk score:
-    # how many contributors have one, and for every rule id how many contributors it fired for.
-    def get_social_summary(self) -> Dict:
-        platforms = {}
+    # Hits of a category reported apart from the risk score ('social', 'infra'): how many
+    # contributors have one, and for every rule id how many contributors it fired for.
+    def get_category_summary(self, category: str) -> Dict:
+        rules = {}
         exposed = 0
         for contributor in self.contributors_list:
-            rule_ids = {str(r.rule_id) for r in contributor.triggered_rules if r.category != 'risk'}
+            rule_ids = {str(r.rule_id) for r in contributor.triggered_rules if r.category == category}
             exposed += bool(rule_ids)
             for rule_id in rule_ids:
-                platforms[rule_id] = platforms.get(rule_id, 0) + 1
-        return {'contributors': exposed, 'platforms': dict(sorted(platforms.items(), key=lambda i: (-i[1], i[0])))}
+                rules[rule_id] = rules.get(rule_id, 0) + 1
+        return {'contributors': exposed, 'rules': dict(sorted(rules.items(), key=lambda i: (-i[1], i[0])))}
+
+    def get_social_summary(self) -> Dict:
+        return self.get_category_summary('social')
 
     def get_rules_summary(self) -> Dict[str, int]:
         summary = {}
@@ -374,10 +377,12 @@ class Repo:
         if rules:
             result.append("Rules behind risky contributors: " +
                           ', '.join(f"{rule_id} ({count})" for rule_id, count in rules.items()))
-        social = self.get_social_summary()
-        if social['contributors']:
-            result.append(f"Accounts on Russian platforms (not in the score): {social['contributors']} "
-                          "contributor(s): " + ', '.join(f"{rule_id} ({count})" for rule_id, count in social['platforms'].items()))
+        for category, title in (('social', 'Accounts on Russian platforms'),
+                                ('infra', 'Domains on Russian infrastructure')):
+            summary = self.get_category_summary(category)
+            if summary['contributors']:
+                result.append(f"{title} (not in the score): {summary['contributors']} contributor(s): " +
+                              ', '.join(f"{rule_id} ({count})" for rule_id, count in summary['rules'].items()))
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
         result.extend(self.__get_incomplete_warning())
@@ -418,6 +423,7 @@ class Repo:
         result['score_breakdown'] = self.get_score_breakdown()
         result['rules_summary'] = self.get_rules_summary()
         result['social_exposure'] = self.get_social_summary()
+        result['infrastructure'] = self.get_category_summary('infra')
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
@@ -435,6 +441,7 @@ class Repo:
         result['score_breakdown'] = self.get_score_breakdown()
         result['rules_summary'] = self.get_rules_summary()
         result['social_exposure'] = self.get_social_summary()
+        result['infrastructure'] = self.get_category_summary('infra')
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
@@ -456,6 +463,7 @@ class Repo:
         result['score_breakdown'] = self.get_score_breakdown()
         result['rules_summary'] = self.get_rules_summary()
         result['social_exposure'] = self.get_social_summary()
+        result['infrastructure'] = self.get_category_summary('infra')
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
         result['owner_profile'] = self.get_owner_json(include_pii)

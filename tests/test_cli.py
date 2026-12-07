@@ -20,10 +20,8 @@ def captured(monkeypatch):
         pass
 
     class FakeRMS:
-        def __init__(self, config, git_tokens=None, verbose=0, twitter_enabled=None, http_cache_path=None,
-                     social_lookups=None):
-            seen.update(config=config, git_tokens=git_tokens, twitter_enabled=twitter_enabled,
-                        http_cache_path=http_cache_path, social_lookups=social_lookups)
+        def __init__(self, config, git_tokens=None, verbose=0, **options):
+            seen.update(config=config, git_tokens=git_tokens, **options)
             raise Stop
 
     monkeypatch.setattr(cli, 'RepoMetaScore', FakeRMS)
@@ -128,3 +126,7 @@ async def test_cache_flag(captured):
 async def test_social_lookups_flag(captured):
     assert (await captured('--social-lookups'))['social_lookups'] is True
     assert (await captured())['social_lookups'] is None
+
+
+async def test_infra_lookups_flag(captured):
+    assert (await captured('--infra-lookups'))['infra_lookups'] is True

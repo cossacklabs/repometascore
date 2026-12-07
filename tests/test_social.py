@@ -36,7 +36,7 @@ async def test_social_links_from_all_sources(scanner):
     assert bob.risk_rating < 0.95 and repo.risky_contributors_list == []
     assert social_rules(alice) == [] and alice.blog == 'https://notvk.com'
     out = repo.get_verbose_output(verbose_level=1, output_type='json')
-    assert out['social_exposure'] == {'contributors': 1, 'platforms': {'social.mailru_rutube': 1, 'social.vk_ok': 1}}
+    assert out['social_exposure'] == {'contributors': 1, 'rules': {'social.mailru_rutube': 1, 'social.vk_ok': 1}}
     assert out['risky_score'] == 0
     assert 'Accounts on Russian platforms (not in the score): 1 contributor(s)' in \
         repo.get_verbose_output(verbose_level=1, output_type='human')

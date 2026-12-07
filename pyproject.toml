@@ -26,6 +26,10 @@ classifiers = [
   "Operating System :: OS Independent"
 ]
 
+[project.optional-dependencies]
+# --infra-lookups: MX, NS and ASN lookups
+infra = ["dnspython>=2.6"]
+
 [tool.setuptools]
 packages = ["repometascore"]
 include-package-data = true
