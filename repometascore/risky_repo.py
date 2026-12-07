@@ -281,10 +281,23 @@ class Repo:
             'owner_min_score': self.risky_owner_min_score if self.risky_author else 0,
         }
 
+    # Accounts on platforms of a 'social' field, reported apart from the risk score:
+    # how many contributors have one, and for every rule id how many contributors it fired for.
+    def get_social_summary(self) -> Dict:
+        platforms = {}
+        exposed = 0
+        for contributor in self.contributors_list:
+            rule_ids = {str(r.rule_id) for r in contributor.triggered_rules if r.category != 'risk'}
+            exposed += bool(rule_ids)
+            for rule_id in rule_ids:
+                platforms[rule_id] = platforms.get(rule_id, 0) + 1
+        return {'contributors': exposed, 'platforms': dict(sorted(platforms.items(), key=lambda i: (-i[1], i[0])))}
+
     def get_rules_summary(self) -> Dict[str, int]:
         summary = {}
         for contributor in self.risky_contributors_list:
-            for rule_id in sorted({str(rule.rule_id) for rule in contributor.triggered_rules}):
+            risk_rules = {str(rule.rule_id) for rule in contributor.triggered_rules if rule.category == 'risk'}
+            for rule_id in sorted(risk_rules):
                 summary[rule_id] = summary.get(rule_id, 0) + 1
         return dict(sorted(summary.items(), key=lambda item: (-item[1], item[0])))
 
@@ -361,6 +374,10 @@ class Repo:
         if rules:
             result.append("Rules behind risky contributors: " +
                           ', '.join(f"{rule_id} ({count})" for rule_id, count in rules.items()))
+        social = self.get_social_summary()
+        if social['contributors']:
+            result.append(f"Accounts on Russian platforms (not in the score): {social['contributors']} "
+                          "contributor(s): " + ', '.join(f"{rule_id} ({count})" for rule_id, count in social['platforms'].items()))
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
         result.extend(self.__get_incomplete_warning())
@@ -400,6 +417,7 @@ class Repo:
         result['errors'] = self.get_errors()
         result['score_breakdown'] = self.get_score_breakdown()
         result['rules_summary'] = self.get_rules_summary()
+        result['social_exposure'] = self.get_social_summary()
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
@@ -416,6 +434,7 @@ class Repo:
         result['errors'] = self.get_errors()
         result['score_breakdown'] = self.get_score_breakdown()
         result['rules_summary'] = self.get_rules_summary()
+        result['social_exposure'] = self.get_social_summary()
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
@@ -436,6 +455,7 @@ class Repo:
         result['errors'] = self.get_errors()
         result['score_breakdown'] = self.get_score_breakdown()
         result['rules_summary'] = self.get_rules_summary()
+        result['social_exposure'] = self.get_social_summary()
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
         result['owner_profile'] = self.get_owner_json(include_pii)

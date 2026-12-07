@@ -24,6 +24,7 @@ def graphql_answer(users, orgs=None, missing=()):
             'email': profile.get('email', ''), 'company': profile.get('company'),
             'websiteUrl': profile.get('blog') or None, 'bio': profile.get('bio'),
             'twitterUsername': None, 'organizations': {'totalCount': len(nodes), 'nodes': nodes},
+            'socialAccounts': {'totalCount': 0, 'nodes': []},
         }
     return {'data': data, **({'errors': errors} if errors else {})}
 
@@ -107,3 +108,15 @@ async def test_token_without_email_scope_gets_profiles_over_rest(scanner):
     assert 'email' not in sent['query']
     assert ('location.strong', 'kazan') in rules(repo)['alice']
     assert 'emails.provider' in dict(rules(repo)['bob'])
+
+
+async def test_social_accounts_come_from_the_batch(scanner):
+    answer = graphql_answer({'bob': {'location': 'Berlin'}})
+    answer['data']['u0']['socialAccounts'] = {'totalCount': 1, 'nodes': [{'url': 'https://vk.com/bob'}]}
+    with aioresponses() as m:
+        m.post(f'{API}/graphql', payload=answer)
+        mock_repo(m, {'bob': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+        social_rest = sum(len(v) for k, v in m.requests.items() if '/social_accounts' in str(k[1]))
+    [bob] = repo.contributors_list
+    assert social_rest == 0 and bob.social_exposure == 0.15

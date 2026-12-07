@@ -25,7 +25,11 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio", "russian_text"]
+            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio", "russian_text", "social"]
+          },
+          "category": {
+            "enum": ["risk", "social"],
+            "description": "risk (default): hits count towards the contributor's risk rating; social: reported apart as social_exposure"
           },
           "rules": {
             "type": "array",
