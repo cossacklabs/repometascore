@@ -10,6 +10,14 @@ from repometascore.repo_meta_score import RepoMetaScore
 from repometascore.risky_repo import Repo
 
 
+# The report names contributors and, unless --hide-pii is given, their personal data:
+# a new file is readable by the owner only. An existing file keeps its mode.
+def write_private(path: str, text: str):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out_file:
+        out_file.write(text)
+
+
 async def main():
     parser = argparse.ArgumentParser(
         description='Processing GitHub repositories and showing risky contributors.\n'
@@ -109,8 +117,7 @@ async def main():
 
         if args.outputfile:
             try:
-                with open(args.outputfile, "w") as out_file:
-                    out_file.write("\n".join(str_result))
+                write_private(args.outputfile, "\n".join(str_result))
             except Exception as err:
                 print("\n".join(str_result))
                 print(f"Could not write {args.outputfile}: {err}", file=sys.stderr)
