@@ -43,7 +43,6 @@ async def test_email_provider_match(score):
     assert c.risk_rating >= 1.0
 
 
-@pytest.mark.xfail(strict=True, reason='substring email match, fixed by PR-16 (exact domain matching)')
 async def test_email_local_part_is_not_a_domain(score):
     c = await score(email='alice.ross@gmail.com')
     assert c.risk_rating == 0

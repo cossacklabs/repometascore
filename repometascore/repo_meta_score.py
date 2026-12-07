@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
+from .domains import email_domain
 from .request_manager import RequestManager
 from .risky_repo import Repo
 from .triggered_rule import TriggeredRule
@@ -274,7 +275,11 @@ class RepoMetaScore:
         else:
             raise Exception("No rules check mode was provided!")
         for email in emails:
-            triggered_rules.extend(await handler(email.lower(), email_rules))
+            # rules look at the domain only: the local part is a person's name or nickname,
+            # 'alice.ross@gmail.com' must not match '.ros'
+            domain = email_domain(email)
+            if domain:
+                triggered_rules.extend(await handler(domain, email_rules))
         return triggered_rules
 
     # Use default substring search

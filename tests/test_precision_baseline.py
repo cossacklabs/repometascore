@@ -17,9 +17,6 @@ KNOWN_WRONG = {
     'pos-blog-ru': 'PR-16',
     'pos-company-sber': 'PR-15',
     # false positives
-    'neg-email-local-part-ros': 'PR-16',
-    'neg-email-local-part-ross': 'PR-16',
-    'neg-email-local-part-rubin': 'PR-16',
     'neg-email-subdomain-rus': 'PR-16',
     'neg-moscow-idaho': 'PR-18',
     'neg-tula-mexico': 'PR-18',
