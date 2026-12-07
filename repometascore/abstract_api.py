@@ -43,6 +43,10 @@ class AbstractAPI(ABC):
         self.max_retries = config.get('request_max_retries', 5)
         self.min_await = config.get('request_min_await', 5.0)
         self.max_await = config.get('request_max_await', 15.0)
+        # requests in flight at once; GitHub answers bursts of concurrent requests with
+        # secondary rate limits. A backoff before a retry does not hold a slot; a wait
+        # for a rate limit (retry-after) does, as GitHub asks to pause all requests then.
+        self._slots = asyncio.Semaphore(max(int(config.get('max_concurrent_requests', 10)), 1))
         self.verbose = verbose
         self._response_handlers = self.create_response_handlers()
         self.handle_unpredicted_response = self._response_handlers.pop(
@@ -100,7 +104,7 @@ class AbstractAPI(ABC):
         while True:
             retry += 1
             try:
-                async with self.__session.request(
+                async with self._slots, self.__session.request(
                     method=method,
                     url=url,
                     headers=headers,
@@ -122,14 +126,15 @@ class AbstractAPI(ABC):
                         headers=headers,
                         resp_data=resp_data
                     )
-                    if need_retry == self.RATE_LIMITED:
-                        await self.request_limit_timeout_and_await(retry_num=retry)
-                        continue
-                    if need_retry:
-                        counted_retries = self.__count_retry(counted_retries, method, url)
-                        await self.request_limit_timeout_and_await(retry_num=retry)
-                        continue
-                    break
+                # the slot and the connection are released here, before any wait
+                if need_retry == self.RATE_LIMITED:
+                    await self.request_limit_timeout_and_await(retry_num=retry)
+                    continue
+                if need_retry:
+                    counted_retries = self.__count_retry(counted_retries, method, url)
+                    await self.request_limit_timeout_and_await(retry_num=retry)
+                    continue
+                break
             except (asyncio.TimeoutError, aiohttp.client_exceptions.ClientConnectorError,
                     aiohttp.client_exceptions.ServerDisconnectedError, aiohttp.client_exceptions.ClientOSError) \
                     as exception:
