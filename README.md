@@ -53,6 +53,8 @@ pip3 install https://github.com/cossacklabs/repometascore/archive/release.zip
 python3 -m repometascore --url https://github.com/yandex/yandex-tank --tokenfile token_file.txt
 ```
 
+   `--url` takes one or more repositories in any of the forms `https://github.com/owner/name`, `github.com/owner/name`, `owner/name`, `git@github.com:owner/name.git`.
+
 4. The output is controlled by verbose parameter. By default, the verbose level is 0, which means the shortest output. To control verbosity, use `-v` param:
    - nothing 	- verbose with level 0. Output only risk level and percentage.
    - `-v`   	- verbose with level 1. Additionally to the ‘zero’ level, output info about the program and commits, code delta, and contributors risk ratio.
