@@ -18,7 +18,6 @@ KNOWN_WRONG = {
     'neg-location-buy': 'PR-18',
     'neg-company-aws-sns': 'PR-18',
     'neg-company-major': 'PR-18',
-    'neg-company-startup': 'PR-18',
     'neg-company-pulse': 'PR-18',
     'neg-bio-rbc': 'PR-18',
 }
