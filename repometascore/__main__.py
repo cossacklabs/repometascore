@@ -32,6 +32,9 @@ async def main():
     group_output.add_argument('--outputfile', metavar='OUTPUT_FILE', type=str, action='store',
                               help='path to output file')
     group_output.add_argument('-v', '--verbose', action='count', default=0)
+    group_output.add_argument('--hide-pii', action='store_true',
+                              help='leave names, emails, locations, bios and matched values of contributors '
+                                   'out of the report; it then has logins, rule ids and scores only')
     parser.add_argument('--twitter', action='store_true',
                         help='also look up Twitter profiles (unofficial API, may not work); off by default')
     args = parser.parse_args()
@@ -86,7 +89,8 @@ async def main():
             # failed repositories are reported in the output instead of being dropped
             if not is_success:
                 exit_code = 1
-            repo_output = repoResult.get_verbose_output(verbose_level=args.verbose, output_type=args.outputType)
+            repo_output = repoResult.get_verbose_output(verbose_level=args.verbose, output_type=args.outputType,
+                                                       include_pii=not args.hide_pii)
             if args.outputType == 'human':
                 if args.outputfile:
                     str_result.append(repo_output)

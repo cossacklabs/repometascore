@@ -1,4 +1,5 @@
 """End-to-end scan of a repository against a mocked GitHub API (no network)."""
+import json
 import re
 
 import pytest
@@ -239,3 +240,19 @@ async def test_output_explains_the_score(scanner):
     human = repo.get_verbose_output(verbose_level=1, output_type='human')
     assert 'Score = mean(commits_ratio 0.5, delta_ratio 0.5, contributors_ratio 0.5) x owner 1.0' in human
     assert 'location.strong (1)' in human
+
+
+async def test_output_can_leave_out_personal_data(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'alice': {'location': 'Berlin'}, 'bob': {'location': 'Moscow, Russia', 'bio': 'hello'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    full = json.dumps(repo.get_verbose_output(verbose_level=3, output_type='json'))
+    assert 'Moscow, Russia' in full and 'Berlin' in full and 'hello' in full
+    assert 'Moscow' in repo.get_verbose_output(verbose_level=2, output_type='human')
+
+    for level in (2, 3):
+        dumped = json.dumps(repo.get_verbose_output(verbose_level=level, output_type='json', include_pii=False))
+        assert 'Moscow' not in dumped and 'Berlin' not in dumped and 'hello' not in dumped
+        assert 'location.strong' in dumped and 'bob' in dumped
+    human = repo.get_verbose_output(verbose_level=2, output_type='human', include_pii=False)
+    assert 'Moscow' not in human and "Rule: 'moscow'." in human

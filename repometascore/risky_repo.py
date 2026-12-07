@@ -158,7 +158,9 @@ class Repo:
                 self.risky_author = contributor
         return
 
-    def get_verbose_output(self, verbose_level: int = 0, output_type: str = "human"):
+    # include_pii=False leaves out names, emails, locations, bios and the matched values,
+    # e.g. for a report that is shared further
+    def get_verbose_output(self, verbose_level: int = 0, output_type: str = "human", include_pii: bool = True):
         if not(isinstance(verbose_level, int) and isinstance(output_type, str)):
             raise Exception("Wrong parameter types!")
         if output_type.lower() == "json":
@@ -167,16 +169,16 @@ class Repo:
             elif verbose_level == 1:
                 return self.__get_short_json()
             elif verbose_level == 2:
-                return self.__get_risky_json()
+                return self.__get_risky_json(include_pii)
             elif verbose_level >= 3:
-                return self.get_json()
+                return self.get_json(include_pii)
         elif output_type.lower() == "human":
             if verbose_level == 0:
                 return self.__get_very_short_report()
             elif verbose_level == 1:
                 return self.__get_short_report()
             elif verbose_level >= 2:
-                return self.__get_full_report()
+                return self.__get_full_report(include_pii)
 
     def add_error(self, source: str, exception: Exception):
         message = str(exception).strip().splitlines()[0] if str(exception).strip() else ''
@@ -308,14 +310,14 @@ class Repo:
         return "\n".join(result)
 
     # Print Full Human-Readable report
-    def __get_full_report(self) -> str:
+    def __get_full_report(self, include_pii: bool = True) -> str:
         separator = '=' * 40
         result = [f"Results of scanning https://github.com/{self.repo_author}/{self.repo_name}:"]
         for contributor in self.risky_contributors_list:
             result.append("That contributor triggered rules:")
             for triggeredRule in contributor.triggered_rules:
-                result.append(triggeredRule.description)
-            risky_dict = contributor.get_json()
+                result.append(triggeredRule.get_print(include_pii=include_pii))
+            risky_dict = contributor.get_json(include_pii=include_pii)
             risky_dict.pop('triggered_rules', None)
             result.append(json.dumps(risky_dict, indent=4))
             result.append(separator)
@@ -347,7 +349,7 @@ class Repo:
 
         return result
 
-    def __get_risky_json(self) -> Dict:
+    def __get_risky_json(self, include_pii: bool = True) -> Dict:
         risky_score, verbal_score = self.__get_score()
         result = self.__dict__.copy()
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
@@ -361,12 +363,12 @@ class Repo:
 
         risky_contributors_list = []
         for contributor in self.risky_contributors_list:
-            risky_contributors_list.append(contributor.get_json())
+            risky_contributors_list.append(contributor.get_json(include_pii=include_pii))
         result['risky_contributors_list'] = risky_contributors_list
 
         return result
 
-    def get_json(self) -> Dict:
+    def get_json(self, include_pii: bool = True) -> Dict:
         risky_score, verbal_score = self.__get_score()
         result = self.__dict__.copy()
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
@@ -380,7 +382,7 @@ class Repo:
 
         contributors_list = []
         for contributor in self.contributors_list:
-            contributors_list.append(contributor.get_json())
+            contributors_list.append(contributor.get_json(include_pii=include_pii))
         result['contributors_list'] = contributors_list
 
         return result

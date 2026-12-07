@@ -54,7 +54,7 @@ class FailedScan:
         message = str(exception).strip().splitlines()[0] if str(exception).strip() else ''
         self.error = f"{type(exception).__name__}: {message}".rstrip(': ')
 
-    def get_verbose_output(self, verbose_level: int = 0, output_type: str = "human"):
+    def get_verbose_output(self, verbose_level: int = 0, output_type: str = "human", include_pii: bool = True):
         if output_type.lower() == "json":
             return {'repository': self.repo_url, 'error': self.error}
         return f"Failed to scan {self.repo_url}: {self.error}"
