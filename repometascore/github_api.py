@@ -182,7 +182,7 @@ class GithubAPI(AbstractAPI):
                 if isinstance(event, asyncio.Event):
                     is_already_requesting = True
             else:
-                self.auth_tokens[token] = {"isGood": False, "reset": -1, "isFull": False, "event": None}
+                self.auth_tokens[token] = {"is_good": False, "reset_time": -1, "is_full": False, "event": None}
             if not is_already_requesting:
                 event = asyncio.Event()
                 self.auth_tokens[token]["event"] = event
