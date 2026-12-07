@@ -28,10 +28,12 @@ class RepoMetaScore:
     config: Dict
     compiled_regex_pattern: re.Pattern
 
-    def __init__(self, config, git_tokens=None, verbose: int = 0):
+    def __init__(self, config, git_tokens=None, verbose: int = 0, twitter_enabled: bool = None):
         self.__load_config(config)
         if isinstance(git_tokens, List):
             self.config['git_tokens'] = git_tokens
+        if twitter_enabled is not None:
+            self.config['twitter_enabled'] = twitter_enabled
         self.request_manager = RequestManager(self.config, verbose=verbose)
         self.repo_list = []
         self.verbose = verbose
