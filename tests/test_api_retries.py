@@ -1,3 +1,4 @@
+import asyncio
 import time
 
 import pytest
@@ -114,3 +115,16 @@ async def test_requests_send_api_version_and_bearer_token(fake_session, fake_res
     api = GithubAPI(session=session, config={'git_tokens': ['t']})
     await api.request('GET', 'https://api.github.com/x', headers={'X-Extra': '1'})
     assert sent[0] == {**GithubAPI.API_HEADERS, 'X-Extra': '1', 'Authorization': 'Bearer t'}
+
+
+async def test_debug_output_does_not_show_tokens(capsys):
+    class FailingSession:
+        def request(self, **kwargs):
+            raise asyncio.TimeoutError
+
+    api = GithubAPI(session=FailingSession(), config={'request_max_retries': 0}, verbose=4)
+    with pytest.raises(RetriesExhausted):
+        await api.request('GET', 'https://api.github.com/x', headers={'Authorization': 'Bearer secret-token'},
+                          auth_check=True)
+    err = capsys.readouterr().err
+    assert 'secret-token' not in err and '<redacted>' in err

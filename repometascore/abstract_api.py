@@ -133,12 +133,22 @@ class AbstractAPI(ABC):
             except (asyncio.TimeoutError, aiohttp.client_exceptions.ClientConnectorError,
                     aiohttp.client_exceptions.ServerDisconnectedError, aiohttp.client_exceptions.ClientOSError) \
                     as exception:
-                self.print(f"AbstractAPI.request({method}, {url}, {params}, {data}, {headers})."
+                self.print(f"AbstractAPI.request({method}, {url}, {params}, {data}, {self.redact_headers(headers)})."
                            f" Raised an exception: \n{exception}", verbose_level=4)
                 counted_retries = self.__count_retry(counted_retries, method, url)
                 await self.request_limit_timeout_and_await(retry_num=retry)
                 continue
         return resp
+
+    # headers that carry credentials, hidden in debug output
+    SECRET_HEADERS = ('authorization', 'x-guest-token', 'cookie')
+
+    @classmethod
+    def redact_headers(cls, headers) -> Dict:
+        return {
+            key: '<redacted>' if key.lower() in cls.SECRET_HEADERS else value
+            for key, value in (headers or {}).items()
+        }
 
     def __count_retry(self, counted_retries: int, method, url) -> int:
         counted_retries += 1
