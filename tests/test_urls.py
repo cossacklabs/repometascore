@@ -31,6 +31,7 @@ def test_parse_repo_url_rejects(url):
         parse_repo_url(url)
 
 
+from repometascore.contributor import Contributor  # noqa: E402
 from repometascore.domain_info import DomainInfo  # noqa: E402
 
 
@@ -45,3 +46,15 @@ from repometascore.domain_info import DomainInfo  # noqa: E402
 ])
 def test_get_domain(url, domain):
     assert DomainInfo.get_domain(url) == domain
+
+
+@pytest.mark.parametrize('url, username', [
+    ('https://twitter.com/someone', 'someone'),
+    ('https://x.com/someone/', 'someone'),
+    ('twitter.com/@someone', 'someone'),
+    ('https://twitter.com/#!/someone', 'someone'),
+    ('http://twitter.com/#!/#!/someone', 'someone'),
+    ('https://x.com/', ''),
+])
+def test_twitter_username_from_url(url, username):
+    assert Contributor.twitter_username_from_url(url) == username
