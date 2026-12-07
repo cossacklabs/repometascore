@@ -15,7 +15,6 @@ update:
 	$(call check_command,uv)
 	@echo "Installing dependencies..."
 	@uv venv
-	@bash -c "source .venv/bin/activate"
 	uv sync
 
 setup:
@@ -27,13 +26,12 @@ setup_uv:
 	@if command -v uv >/dev/null 2>&1; then \
 		echo "'uv' is already installed."; \
 	else \
-		echo "'uv' is not installed. Installing..."; \
-		bash -c "curl -LsSf https://astral.sh/uv/install.sh | sh"; \
+		echo "'uv' is not installed. Install it with your package manager (e.g. 'brew install uv' or 'pipx install uv'), see https://docs.astral.sh/uv/getting-started/installation/"; \
+		exit 1; \
 	fi
 
 setup_python:
 	$(call check_command,uv)
 	uv python install python3.13
 	uv venv
-	@bash -c "source .venv/bin/activate"
 	uv sync
