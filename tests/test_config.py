@@ -37,6 +37,8 @@ def test_rule_ids_are_unique():
 
 def all_triggers():
     for field in load(BUNDLED)['fields']:
+        if field['name'] == 'russian_text':  # its triggers name sources, not text
+            continue
         for rule in field['rules']:
             for trigger in rule['triggers']:
                 yield rule, trigger

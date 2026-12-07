@@ -3108,6 +3108,20 @@
           "risk_value": 1.0
         }
       ]
+    },
+    {
+      "name": "russian_text",
+      "rules": [
+        {
+          "id": "russian_text.medium",
+          "triggers": [
+            "commits",
+            "bio"
+          ],
+          "type": "Medium",
+          "risk_value": 0.6
+        }
+      ]
     }
   ]
 }

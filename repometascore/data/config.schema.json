@@ -20,7 +20,7 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio"]
+            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio", "russian_text"]
           },
           "rules": {
             "type": "array",

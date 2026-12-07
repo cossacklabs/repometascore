@@ -220,3 +220,28 @@ async def test_weak_evidence_is_capped_below_boundary(score_with):
 async def test_strong_hits_are_capped_per_field_but_add_across_fields(score):
     c = await score(location='Moscow, Russia, Kazan', email='x@yandex.ru')
     assert c.risk_rating == 2.0
+
+
+RUSSIAN_COMMITS = ['Исправлена ошибка в парсере', 'Добавлены тесты для сборки']
+
+
+@pytest.mark.parametrize('profile, hit', [
+    ({'commit_messages': RUSSIAN_COMMITS + ['fix typo']}, True),
+    ({'commit_messages': ['Исправлена ошибка в парсере'] + ['fix'] * 5}, False),          # only one
+    ({'commit_messages': RUSSIAN_COMMITS + ['fix'] * 30}, False),                          # under 10 %
+    ({'commit_messages': ['Виправлено помилку в парсері', 'Додано тести для збірки']}, False),
+    ({'bio': 'Пишу на Go и немного на Rust'}, True),
+    ({'bio': 'Пишу на Go і трохи на Rust'}, False),
+])
+async def test_russian_text_rule(score, profile, hit):
+    c = await score(**profile)
+    hits = [r for r in c.triggered_rules if r.rule_id == 'russian_text.medium']
+    assert bool(hits) is hit
+    if hit:
+        assert len(hits) == 1 and c.risk_rating == 0.6
+
+
+async def test_russian_text_adds_to_evidence_from_another_field(score):
+    c = await score(commit_messages=RUSSIAN_COMMITS, email='x@example.su', login='rusdev')
+    # 0.6 (medium) + 0.3 (.su) + 0.1 ('rus' in login) = 1.0
+    assert c.risk_rating == 1.0

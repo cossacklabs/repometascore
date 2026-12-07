@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
 from .domains import domain_matches, email_domain, normalize_domain, url_host
+from .language import is_russian, russian_share
 from .text import normalize_text, word_phrase
 from .request_manager import RequestManager
 from .risky_repo import Repo
@@ -198,6 +199,8 @@ class RepoMetaScore:
                 await self.__check_contributor_blog(contributor, field, RULES_CHECK_MODE.SUB_STR)
             elif field['name'].lower() == 'bio':
                 await self.__check_contributor_bio(contributor, field, RULES_CHECK_MODE.SUB_STR)
+            elif field['name'].lower() == 'russian_text':
+                contributor.add_triggered_rules(self.__check_russian_text(contributor, field))
         # score once, with the caps from the config
         contributor.update_risk_rating(
             weak_cap=self.config.get('weak_risk_cap', 0.5),
@@ -418,6 +421,26 @@ class RepoMetaScore:
                         text_matches.append((rule, trigger, spans))
         return [self.__triggered(field, rule, trigger, value)
                 for rule, trigger in _drop_overlapped(text_matches) + _drop_overlapped(word_matches)]
+
+    # Russian-language text. The triggers of a russian_text rule name the sources to look at:
+    # 'commits' (commit messages) and 'bio'. Commits count when at least MIN_RUSSIAN_COMMITS
+    # messages and MIN_RUSSIAN_SHARE of all messages are Russian, so a quoted message or a
+    # pasted log does not trigger the rule. One language counts once: at most one hit per field.
+    MIN_RUSSIAN_COMMITS = 2
+    MIN_RUSSIAN_SHARE = 0.1
+
+    def __check_russian_text(self, contributor, field) -> List[TriggeredRule]:
+        for rule in field['rules']:
+            for source in rule['triggers']:
+                if source == 'commits':
+                    russian, total = russian_share(contributor.commit_messages)
+                    if russian >= self.MIN_RUSSIAN_COMMITS and russian >= self.MIN_RUSSIAN_SHARE * total:
+                        return [self.__triggered(field, rule, source, f"{russian} of {total} commit messages")]
+                elif source == 'bio':
+                    for bio in contributor.bio:
+                        if is_russian(bio):
+                            return [self.__triggered(field, rule, source, bio)]
+        return []
 
     @staticmethod
     def __triggered(field, rule, trigger, value) -> TriggeredRule:
