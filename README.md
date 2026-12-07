@@ -62,6 +62,8 @@ python3 -m repometascore --url https://github.com/yandex/yandex-tank --tokenfile
    - `-vvv` 	- verbose with level 3. Additionally outputs info about every contributor. Currently, it only works with `JSON`-type output.
    - `-vvvv` 	- verbose with level 4. Additionally shows different log outputs of this program.
 
+   The report is written to stdout; progress and log messages go to stderr, so `--outputType json` output can be piped to other tools at any verbose level. Tokens are never shown in log messages.
+
 Enjoy the output and make decision whether to use this repository for your project.
 
 If a repository cannot be scanned (wrong URL, deleted repo, API errors), it is listed in the output with the error and the program exits with code `1`. If some data about a contributor could not be collected, the report warns that the score may be too low, and JSON output lists the details in `errors`.
