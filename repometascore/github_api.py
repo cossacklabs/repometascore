@@ -29,8 +29,8 @@ class PageNotFound(Exception):
 
 
 class GithubAPI(AbstractAPI):
-    EXCEEDED_RATE_LIMIT_MSG = 'API rate limit exceeded for user ID'
-    EXCEEDED_SECONDARY_MSG = 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.'
+    # seconds to wait on a rate limit response that has no retry-after / reset headers
+    RATE_LIMIT_DEFAULT_WAIT = 60.0
     auth_tokens: Dict[str, Dict]
     auth_tokens_checked: bool
     check_auth_token_lock: asyncio.Lock
@@ -125,14 +125,39 @@ class GithubAPI(AbstractAPI):
             f"Response:\n{await resp.json()}"
         )
 
+    # separate method so tests can skip real waiting
+    async def _sleep(self, seconds: float):
+        await asyncio.sleep(seconds)
+
+    # 403 and 429 are used for both primary and secondary rate limits, see
+    # https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
+    # Decide by headers, the message text is only a fallback.
+    async def handle_rate_limit(self, resp, headers=None, **kwargs):
+        retry_after = resp.headers.get('retry-after')
+        if retry_after is not None:
+            # secondary rate limit: wait as long as GitHub asks
+            await self._sleep(max(float(retry_after), 1.0))
+            return self.RATE_LIMITED
+        if resp.headers.get('x-ratelimit-remaining') == '0':
+            # primary rate limit of this token: park it until reset, retry with another one
+            token = (headers or {}).get('Authorization')
+            reset_time = int(resp.headers.get('x-ratelimit-reset', 0))
+            if token in self.auth_tokens and reset_time:
+                self.auth_tokens[token].update(is_full=True, reset_time=reset_time)
+            raise TokenExceededRateLimit(f"token exhausted until {reset_time}")
+        resp_json = await resp.json()
+        message = resp_json.get('message', '') if isinstance(resp_json, dict) else ''
+        if 'rate limit' in message.lower():
+            # rate limited without headers: GitHub asks to wait at least one minute
+            await self._sleep(self.RATE_LIMIT_DEFAULT_WAIT)
+            return self.RATE_LIMITED
+        return None
+
     # returned in cases of exceeding secondary or primary token rate limits
     async def handle_response_403(self, resp, **kwargs):
-        resp_json = await resp.json()
-        if isinstance(resp_json, dict):
-            if resp_json.get('message', "") == self.EXCEEDED_SECONDARY_MSG:
-                return self.RATE_LIMITED
-            elif self.EXCEEDED_RATE_LIMIT_MSG in resp_json.get('message', ""):
-                raise TokenExceededRateLimit(resp_json.get('message', ""))
+        result = await self.handle_rate_limit(resp=resp, **kwargs)
+        if result is not None:
+            return result
         await self.handle_unpredicted_response(resp=resp, **kwargs)
         return False
 
@@ -146,10 +171,14 @@ class GithubAPI(AbstractAPI):
             f"Response:\n{await resp.json()}"
         )
 
-    # occurred rarely when exceeding the primary token rate limit
+    # rate limits, like 403 above
     async def handle_response_429(self, resp, **kwargs):
-        resp_json = await resp.json()
-        raise TokenExceededRateLimit(f"{resp_json}")
+        result = await self.handle_rate_limit(resp=resp, **kwargs)
+        if result is not None:
+            return result
+        # 429 is a rate limit even when the response says nothing more
+        await self._sleep(self.RATE_LIMIT_DEFAULT_WAIT)
+        return self.RATE_LIMITED
 
     # occurred during a high load of GitHub API and
     # returned the correct result in case of repeating the same request

@@ -5,7 +5,7 @@ import pytest
 from repometascore.abstract_api import RetriesExhausted
 from repometascore.github_api import GithubAPI, NoTokensLeft
 
-SECONDARY = {'message': GithubAPI.EXCEEDED_SECONDARY_MSG}
+SECONDARY = {'message': 'You have exceeded a secondary rate limit. Please wait a few minutes before you try again.'}
 
 
 async def test_persistent_5xx_stops_after_max_retries(fake_session, fake_response):
@@ -63,3 +63,46 @@ async def test_unknown_token_entry_uses_same_keys(monkeypatch):
 def test_github_api_accepts_no_config():
     api = GithubAPI(session=object())
     assert api.auth_tokens == {}
+
+
+async def test_secondary_limit_honors_retry_after(fake_session, fake_response, no_backoff):
+    session = fake_session(lambda n, **kw: fake_response(403, SECONDARY, {'retry-after': '30'}) if n == 1
+                           else fake_response(200))
+    api = GithubAPI(session=session, config={})
+    resp = await api.request('GET', 'https://api.github.com/x', auth_check=True)
+    assert resp.status == 200 and no_backoff == [30.0]
+
+
+async def test_rate_limit_message_without_headers_waits_a_minute(fake_session, fake_response, no_backoff):
+    session = fake_session(lambda n, **kw: fake_response(429, {}) if n == 1 else fake_response(200))
+    api = GithubAPI(session=session, config={})
+    await api.request('GET', 'https://api.github.com/x', auth_check=True)
+    assert no_backoff == [GithubAPI.RATE_LIMIT_DEFAULT_WAIT]
+
+
+async def test_exhausted_token_is_parked_and_another_used(fake_session, fake_response, monkeypatch):
+    # always pick the first usable token, so token 'a' is tried before 'b'
+    monkeypatch.setattr('repometascore.github_api.random.choice', lambda tokens: tokens[0])
+    reset = int(time.time()) + 3600
+    used = []
+
+    def responder(n, headers, **kw):
+        used.append(headers['Authorization'])
+        if headers['Authorization'] == 'token a':
+            return fake_response(403, {'message': 'API rate limit exceeded for user ID 1.'},
+                                 {'x-ratelimit-remaining': '0', 'x-ratelimit-reset': str(reset)})
+        return fake_response(200, {'ok': 1})
+    api = GithubAPI(session=fake_session(responder), config={'git_tokens': ['a', 'b']})
+    for _ in range(5):
+        resp = await api.request('GET', 'https://api.github.com/x')
+        assert resp.status == 200
+    assert api.auth_tokens['token a']['is_full'] is True
+    assert api.auth_tokens['token a']['reset_time'] == reset
+    assert used.count('token a') == 1  # never picked again after being parked
+
+
+async def test_forbidden_without_rate_limit_is_an_error(fake_session, fake_response):
+    session = fake_session(lambda n, **kw: fake_response(403, {'message': 'Resource not accessible'}))
+    api = GithubAPI(session=session, config={})
+    with pytest.raises(Exception, match='Unpredicted response'):
+        await api.request('GET', 'https://api.github.com/x', auth_check=True)

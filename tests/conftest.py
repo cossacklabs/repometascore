@@ -4,14 +4,21 @@ import os
 import pytest
 
 from repometascore.abstract_api import AbstractAPI
+from repometascore.github_api import GithubAPI
 
 DEFAULT_CONFIG = os.path.join(os.path.dirname(__file__), '..', 'repometascore', 'data', 'config.json')
 
 
 @pytest.fixture(autouse=True)
 def no_backoff(monkeypatch):
-    """Retries must not sleep in tests."""
+    """Retries and rate-limit waits must not sleep in tests; waits are recorded in `sleeps`."""
     monkeypatch.setattr(AbstractAPI, 'request_limit_timeout', lambda self, retry_num: 0)
+    sleeps = []
+
+    async def fake_sleep(self, seconds):
+        sleeps.append(seconds)
+    monkeypatch.setattr(GithubAPI, '_sleep', fake_sleep)
+    return sleeps
 
 
 @pytest.fixture
