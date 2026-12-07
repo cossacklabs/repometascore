@@ -173,6 +173,7 @@ async def test_stats_still_computing_is_reported(scanner):
     assert repo.commits == 20 and repo.delta == 0
     json_out = repo.get_verbose_output(verbose_level=1, output_type='json')
     assert json_out['stats_unavailable'] is True and json_out['risky_score'] == 50.0
+    assert repo.get_verbose_output(verbose_level=0, output_type='json')['stats_unavailable'] is True
 
 
 async def test_contributor_list_too_large_falls_back_to_stats(scanner):
@@ -321,7 +322,8 @@ async def test_owner_organization_is_checked_by_the_rules(scanner):
     assert repo.owner_profile.login == 'acme' and repo.risky_author is repo.owner_profile
     owner = repo.get_verbose_output(verbose_level=1, output_type='json')['owner_profile']
     assert owner['login'] == 'acme' and owner['triggered_rules'][0]['rule_id'] == 'location.strong'
-    assert owner['location'] == ['Moscow']
+    assert 'location' not in owner  # profile data is reported from -vv up
+    assert repo.get_verbose_output(verbose_level=2, output_type='json')['owner_profile']['location'] == ['Moscow']
     hidden = repo.get_verbose_output(verbose_level=1, output_type='json', include_pii=False)['owner_profile']
     assert 'location' not in hidden and hidden['triggered_rules'][0]['rule_id'] == 'location.strong'
     assert 'Warning author of repo suspicious!' in repo.get_verbose_output(verbose_level=1, output_type='human')
@@ -362,3 +364,15 @@ async def test_owner_organization_without_company_name_stays_clean(scanner):
         mock_repo(m, {'alice': {'location': 'Berlin'}})
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert repo.owner_profile.triggered_rules == [] and repo.risky_author is None
+
+
+async def test_owner_profile_data_is_left_out_at_verbose_1(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    from repometascore.contributor import Contributor
+    repo.owner_profile = Contributor({'login': 'acme', 'url': 'https://api.github.com/users/acme',
+                                      'location': 'Moscow', 'email': 'boss@acme.example', 'bio': 'CEO'})
+    owner = repo.get_verbose_output(verbose_level=1, output_type='json')['owner_profile']
+    assert owner['login'] == 'acme'
+    assert not {'location', 'emails', 'bio', 'names'} & set(owner)

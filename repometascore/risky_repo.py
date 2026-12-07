@@ -413,6 +413,7 @@ class Repo:
             'repository': f"https://github.com/{self.repo_author}/{self.repo_name}",
             'risky_score': risky_score,
             'verbal_score': verbal_score,
+            'stats_unavailable': self.stats_unavailable,
             'errors': self.get_errors(),
         }
         return result
@@ -433,7 +434,8 @@ class Repo:
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
-        result['owner_profile'] = self.get_owner_json(include_pii)
+        # profile data appears from -vv up (README, Data handling): -v reports the owner's rules only
+        result['owner_profile'] = self.get_owner_json(include_pii=False)
 
         return result
 
