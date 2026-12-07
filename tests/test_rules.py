@@ -63,3 +63,50 @@ async def test_triggered_rule_carries_rule_id(score):
     c = await score(location='Moscow, Russia')
     assert {r.rule_id for r in c.triggered_rules} == {'location.strong'}
     assert c.get_json()['triggered_rules'][0]['rule_id'] == 'location.strong'
+
+
+@pytest.fixture
+async def score_with(config_file):
+    created = []
+
+    async def _score(fields, **profile) -> Contributor:
+        rms = RepoMetaScore(config=config_file({'fields': fields}))
+        created.append(rms)
+        contributor = Contributor({'login': 'someone', 'url': 'https://api.github.com/users/someone', **profile})
+        return await rms._RepoMetaScore__check_contributor(contributor)
+    yield _score
+    for rms in created:
+        await rms.close()
+
+
+ZONE_RULE = {'id': 'x.zone', 'type': 'Considerable', 'risk_value': 1.0, 'match': 'domain', 'triggers': ['ru', 'рф']}
+
+
+@pytest.mark.parametrize('email, hit', [
+    ('dev@mail.example.ru', True),
+    ('dev@xn--e1afmkfd.xn--p1ai', True),
+    ('dev@пример.рф', True),
+    ('dev@foo.rus.example.com', False),
+    ('ru@example.com', False),
+])
+async def test_domain_rule_on_email(score_with, email, hit):
+    c = await score_with([{'name': 'emails', 'rules': [ZONE_RULE]}], email=email)
+    assert bool(c.triggered_rules) is hit
+    if hit:
+        assert c.triggered_rules[0].value == email and c.triggered_rules[0].rule_id == 'x.zone'
+
+
+@pytest.mark.parametrize('blog, hit', [
+    ('https://someone.ru/about', True),
+    ('someone.ru', True),
+    ('https://ru.example.com', False),
+    ('https://truckers.example.com', False),
+])
+async def test_domain_rule_on_blog(score_with, blog, hit):
+    c = await score_with([{'name': 'blog', 'rules': [ZONE_RULE]}], blog=blog)
+    assert bool(c.triggered_rules) is hit
+
+
+async def test_domain_rule_is_not_matched_as_text(score_with):
+    c = await score_with([{'name': 'location', 'rules': [ZONE_RULE]}], location='ru')
+    assert c.triggered_rules == []
