@@ -15,10 +15,6 @@ authors = [
 urls = { Homepage = "https://github.com/cossacklabs/repometascore", Bug_Tracker = "https://github.com/cossacklabs/repometascore/issues" }
 dependencies = [
   "aiohttp~=3.11.14",
-  "python-whois~=0.9.5",
-  "aiodns~=3.2.0",
-  # aiodns 3.x calls pycares query() with the pre-5.0 signature
-  "pycares>=4,<5"
 ]
 classifiers = [
   "Programming Language :: Python :: 3",
