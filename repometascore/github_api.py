@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import json
 import os
 import random
 import time
@@ -289,6 +290,10 @@ class GithubAPI(AbstractAPI):
             self.auth_tokens[token]['is_good'] = True
             self.auth_tokens[token]['reset_time'] = resp_json['rate']['reset']
             self.auth_tokens[token]['is_full'] = resp_json['rate']['remaining'] <= 0
+            # classic tokens list their scopes; fine-grained tokens send no such header
+            self.auth_tokens[token]['scopes'] = {
+                scope.strip() for scope in resp.headers.get('X-OAuth-Scopes', '').split(',') if scope.strip()
+            }
             self.auth_tokens[token]['event'] = None
             event.set()
             return True
@@ -387,6 +392,77 @@ class GithubAPI(AbstractAPI):
             except PageNotFound:
                 return {}
         return await self.cached_call(('profile', user_url.lower()), fetch, timeout=self.allowed_time_to_wait)
+
+    GRAPHQL_URL = 'https://api.github.com/graphql'
+    GRAPHQL_BATCH = 50
+    # the GraphQL `email` field needs one of these scopes, REST shows a public email without any
+    EMAIL_SCOPES = {'user', 'read:user', 'user:email'}
+    GRAPHQL_PROFILE_FIELDS = 'login name location email company websiteUrl bio twitterUsername'
+    GRAPHQL_ORG_FIELDS = 'organizations(first: 100) { totalCount nodes { location } }'
+
+    # Whole profiles come from GraphQL only when every token may read the email field;
+    # otherwise GraphQL gives organization locations and profiles come from REST.
+    def graphql_reads_profiles(self) -> bool:
+        return bool(self.auth_tokens) and all(
+            self.EMAIL_SCOPES & info.get('scopes', set()) for info in self.auth_tokens.values()
+        )
+
+    @staticmethod
+    def user_api_url(login: str) -> str:
+        return f"https://api.github.com/users/{login}"
+
+    # Fetch profiles and organization locations of many users with one GraphQL query
+    # per GRAPHQL_BATCH logins, instead of 2+ REST requests per user, and put them in the
+    # run cache in the REST shape. Users missing from the answer are fetched over REST.
+    async def prefetch_profiles(self, logins: List[str]):
+        logins = list(dict.fromkeys(logins))
+        batches = [logins[i:i + self.GRAPHQL_BATCH] for i in range(0, len(logins), self.GRAPHQL_BATCH)]
+        await asyncio.gather(*(self.__prefetch_batch(batch) for batch in batches))
+
+    async def __prefetch_batch(self, logins: List[str]):
+        variables = {f'l{i}': login for i, login in enumerate(logins)}
+        with_profiles = self.graphql_reads_profiles()
+        fields = (self.GRAPHQL_PROFILE_FIELDS + ' ' if with_profiles else 'login ') + self.GRAPHQL_ORG_FIELDS
+        query = 'query(' + ', '.join(f'${name}: String!' for name in variables) + ') {\n' + '\n'.join(
+            f'  u{i}: user(login: $l{i}) {{ {fields} }}' for i in range(len(logins))
+        ) + '\n}'
+        resp = await self.request(
+            method=HTTP_METHOD.POST,
+            url=self.GRAPHQL_URL,
+            data=json.dumps({'query': query, 'variables': variables}),
+            headers={'Content-Type': 'application/json'},
+        )
+        body = await resp.json()
+        data = body.get('data') or {}
+        # only "not found" errors are answers; other errors leave the user to REST
+        not_found = {error['path'][0] for error in body.get('errors') or []
+                     if error.get('type') == 'NOT_FOUND' and error.get('path')}
+        for i, login in enumerate(logins):
+            alias = f'u{i}'
+            url = self.user_api_url(login).lower()
+            user = data.get(alias)
+            if user is None:
+                if alias in not_found:
+                    await self._cache.set(('profile', url), {})
+                    await self._cache.set(('orgs', url), [])
+                continue
+            orgs = user.get('organizations') or {}
+            nodes = orgs.get('nodes') or []
+            if orgs.get('totalCount', 0) <= len(nodes):
+                await self._cache.set(('orgs', url), [{'location': node.get('location')} for node in nodes if node])
+            if not with_profiles:
+                continue
+            await self._cache.set(('profile', url), {
+                'login': user['login'],
+                'url': self.user_api_url(user['login']),
+                'name': user.get('name'),
+                'location': user.get('location'),
+                'email': user.get('email') or None,
+                'company': user.get('company'),
+                'blog': user.get('websiteUrl') or '',
+                'bio': user.get('bio'),
+                'twitter_username': user.get('twitterUsername'),
+            })
 
     # get companies (organizations) list of specific user
     # get companies (organizations) list of specific user
