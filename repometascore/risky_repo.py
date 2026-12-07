@@ -48,6 +48,9 @@ class Repo:
     # with a half-life, commits and delta lose half their weight every that many weeks,
     # so who works on the code now matters more than who wrote it years ago; 0 turns it off
     recency_half_life_weeks: float
+    # profile of the owner checked by the rules when the owner is not a contributor
+    # (always the case for organizations); None otherwise
+    owner_profile: Contributor
 
     # Provide
     def __init__(self, repo_author, repo_name, config: Dict = None):
@@ -70,6 +73,7 @@ class Repo:
         self.errors = []
         self.stats_unavailable = False
         self.excluded_bots = []
+        self.owner_profile = None
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
@@ -190,7 +194,17 @@ class Repo:
             # GitHub logins are case-insensitive, the URL may be typed in any case
             if contributor.login.lower() == self.repo_author.lower():
                 self.risky_author = contributor
+        if self.owner_profile and self.owner_profile.risk_rating >= self.risk_boundary_value:
+            self.risky_author = self.owner_profile
         return
+
+    # owner check result for the JSON output; without personal data when include_pii is off
+    def get_owner_json(self, include_pii: bool = True) -> Dict:
+        if not self.owner_profile:
+            return None
+        owner = self.owner_profile.get_json(include_pii=include_pii)
+        return {key: owner[key] for key in owner
+                if key not in ('commits', 'additions', 'deletions', 'delta', 'errors')}
 
     # include_pii=False leaves out names, emails, locations, bios and the matched values,
     # e.g. for a report that is shared further
@@ -201,7 +215,7 @@ class Repo:
             if verbose_level == 0:
                 return self.__get_very_short_json()
             elif verbose_level == 1:
-                return self.__get_short_json()
+                return self.__get_short_json(include_pii)
             elif verbose_level == 2:
                 return self.__get_risky_json(include_pii)
             elif verbose_level >= 3:
@@ -368,7 +382,7 @@ class Repo:
         }
         return result
 
-    def __get_short_json(self) -> Dict:
+    def __get_short_json(self, include_pii: bool = True) -> Dict:
         risky_score, verbal_score = self.__get_score()
         result = self.__dict__.copy()
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
@@ -380,6 +394,7 @@ class Repo:
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
+        result['owner_profile'] = self.get_owner_json(include_pii)
 
         return result
 
@@ -394,6 +409,7 @@ class Repo:
         result['rules_summary'] = self.get_rules_summary()
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
+        result['owner_profile'] = self.get_owner_json(include_pii)
 
         risky_contributors_list = []
         for contributor in self.risky_contributors_list:
@@ -413,6 +429,7 @@ class Repo:
         result['rules_summary'] = self.get_rules_summary()
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
+        result['owner_profile'] = self.get_owner_json(include_pii)
 
         contributors_list = []
         for contributor in self.contributors_list:

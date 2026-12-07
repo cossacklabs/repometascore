@@ -35,6 +35,9 @@ def mock_repo(m, users, failing=()):
         m.get(re.compile(rf'{API}/users/{login}/orgs\b.*'), payload=[], repeat=True)
         m.get(re.compile(rf'(?i){API}/repos/{REPO}/commits\?.*author={login}\b.*'),
               payload=[{'commit': {'author': {'name': login, 'email': f'{login}@example.org'}}}], repeat=True)
+    # the owner is looked up when it is not a contributor; a clean organization by default
+    owner = REPO.split('/')[0]
+    m.get(f'{API}/users/{owner}', payload={**user(owner), 'type': 'Organization'}, repeat=True)
 
 
 @pytest.fixture
@@ -141,6 +144,7 @@ async def test_empty_repository_scans_to_zero(scanner):
         m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
         m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'), status=204, repeat=True)
         m.get(f'{API}/repos/{REPO}/stats/contributors', status=204, repeat=True)
+        m.get(f'{API}/users/acme', payload=user('acme'), repeat=True)
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert ok is True
     assert repo.contributors_count == 0 and repo.get_errors() == []
@@ -305,3 +309,25 @@ async def test_recency_moves_score_to_recent_contributors(config_file, default_c
     alice, bob = sorted(repo.contributors_list, key=lambda c: c.login)
     assert bob.commits < alice.commits
     assert repo.get_score_breakdown()['components']['commits_ratio'] < 0.5
+
+
+async def test_owner_organization_is_checked_by_the_rules(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/users/acme', payload={**user('acme'), 'type': 'Organization', 'location': 'Moscow'})
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True and repo.get_errors() == []
+    assert repo.owner_profile.login == 'acme' and repo.risky_author is repo.owner_profile
+    owner = repo.get_verbose_output(verbose_level=1, output_type='json')['owner_profile']
+    assert owner['login'] == 'acme' and owner['triggered_rules'][0]['rule_id'] == 'location.strong'
+    assert owner['location'] == ['Moscow']
+    hidden = repo.get_verbose_output(verbose_level=1, output_type='json', include_pii=False)['owner_profile']
+    assert 'location' not in hidden and hidden['triggered_rules'][0]['rule_id'] == 'location.strong'
+    assert 'Warning author of repo suspicious!' in repo.get_verbose_output(verbose_level=1, output_type='human')
+
+
+async def test_owner_that_is_a_contributor_is_not_fetched_twice(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'acme': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert repo.owner_profile is None
