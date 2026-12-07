@@ -1,0 +1,76 @@
+"""Token and config handling of the command line entry point."""
+import sys
+
+import pytest
+
+import repometascore.__main__ as cli
+
+
+@pytest.fixture
+def captured(monkeypatch):
+    """Run main() up to RepoMetaScore construction and capture its arguments."""
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    class FakeRMS:
+        def __init__(self, config, git_tokens=None, verbose=0, twitter_enabled=None):
+            seen.update(config=config, git_tokens=git_tokens, twitter_enabled=twitter_enabled)
+            raise Stop
+
+    monkeypatch.setattr(cli, 'RepoMetaScore', FakeRMS)
+    monkeypatch.delenv('GITHUB_TOKEN', raising=False)
+
+    async def run(*argv):
+        monkeypatch.setattr(sys, 'argv', ['repometascore', '--url', 'https://github.com/a/b', *argv])
+        with pytest.raises(Stop):
+            await cli.main()
+        return seen
+    return run
+
+
+@pytest.fixture
+def token_file(tmp_path):
+    path = tmp_path / 'tokens'
+    path.write_text('file-token\n\n')
+    return str(path)
+
+
+async def test_config_and_tokenfile_together(captured, token_file, tmp_path):
+    seen = await captured('--config', str(tmp_path / 'c.json'), '--tokenfile', token_file)
+    assert seen['config'].endswith('c.json')
+    assert seen['git_tokens'] == ['file-token']
+
+
+async def test_no_tokens_keeps_config_tokens(captured):
+    seen = await captured()
+    assert seen['git_tokens'] is None
+
+
+async def test_env_token_used_without_tokenfile(captured, monkeypatch):
+    monkeypatch.setenv('GITHUB_TOKEN', 'env-token')
+    seen = await captured()
+    assert seen['git_tokens'] == ['env-token']
+
+
+async def test_tokenfile_wins_over_env(captured, token_file, monkeypatch):
+    monkeypatch.setenv('GITHUB_TOKEN', 'env-token')
+    seen = await captured('--tokenfile', token_file)
+    assert seen['git_tokens'] == ['file-token']
+
+
+async def test_twitter_flag(captured):
+    assert (await captured())['twitter_enabled'] is None
+    assert (await captured('--twitter'))['twitter_enabled'] is True
+
+
+def test_config_tokens_survive_when_no_tokens_passed(config_file):
+    from repometascore.repo_meta_score import RepoMetaScore
+    import asyncio
+
+    async def build():
+        rms = RepoMetaScore(config=config_file({'git_tokens': ['from-config'], 'fields': []}), git_tokens=None)
+        await rms.close()
+        return rms.config['git_tokens']
+    assert asyncio.run(build()) == ['from-config']

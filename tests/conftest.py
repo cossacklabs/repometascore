@@ -1,0 +1,76 @@
+import json
+import os
+
+import pytest
+
+from repometascore.abstract_api import AbstractAPI
+
+DEFAULT_CONFIG = os.path.join(os.path.dirname(__file__), '..', 'repometascore', 'data', 'config.json')
+
+
+@pytest.fixture(autouse=True)
+def no_backoff(monkeypatch):
+    """Retries must not sleep in tests."""
+    monkeypatch.setattr(AbstractAPI, 'request_limit_timeout', lambda self, retry_num: 0)
+
+
+@pytest.fixture
+def default_config():
+    with open(DEFAULT_CONFIG) as f:
+        return json.load(f)
+
+
+@pytest.fixture
+def config_file(tmp_path):
+    """Write a config with the given content and return its path."""
+    def _write(content: dict) -> str:
+        path = tmp_path / 'config.json'
+        path.write_text(json.dumps(content))
+        return str(path)
+    return _write
+
+
+class FakeResponse:
+    def __init__(self, status, body=None, headers=None):
+        self.status = status
+        self._body = body if body is not None else {}
+        self.headers = headers or {}
+
+    async def read(self):
+        return b''
+
+    async def json(self):
+        return self._body
+
+    async def text(self):
+        return json.dumps(self._body)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class FakeSession:
+    """Minimal stand-in for aiohttp.ClientSession: `responder(call_number, **request_kwargs)` returns a FakeResponse."""
+
+    closed = False
+
+    def __init__(self, responder):
+        self.responder = responder
+        self.calls = 0
+
+    def request(self, **kwargs):
+        self.calls += 1
+        return self.responder(self.calls, **kwargs)
+
+
+@pytest.fixture
+def fake_session():
+    return FakeSession
+
+
+@pytest.fixture
+def fake_response():
+    return FakeResponse
