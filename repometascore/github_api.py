@@ -40,6 +40,8 @@ class GithubAPI(AbstractAPI):
     Handler202State = namedtuple("HandlerState202", ("lock", "retry_counter"))
 
     def __init__(self, session: aiohttp.ClientSession = None, config: Dict = None, verbose: int = 0):
+        if config is None:
+            config = {}
         super().__init__(session=session, config=config, verbose=verbose)
         self.auth_tokens = {}
         git_tokens = config.get('git_tokens', [])
