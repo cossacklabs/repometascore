@@ -57,6 +57,8 @@
     {"id": "neg-location-buy", "risky": false, "profile": {"location": "Buy now, pay later"}},
     {"id": "neg-commits-ukrainian", "risky": false, "profile": {"commit_messages": ["Виправлено помилку в парсері", "Додано тести для збірки", "Оновлено README"]}},
     {"id": "neg-commits-one-russian-quote", "risky": false, "profile": {"commit_messages": ["fix parser", "add tests", "bump deps", "docs", "refactor", "ci", "lint", "types", "release", "Revert 'Исправлена ошибка в парсере'", "cleanup", "fix ci"]}},
-    {"id": "neg-bio-ukrainian", "risky": false, "profile": {"bio": "Розробник з Києва, пишу на Go"}}
+    {"id": "neg-bio-ukrainian", "risky": false, "profile": {"bio": "Розробник з Києва, пишу на Go"}},
+    {"id": "neg-flags-brazil-uruguay", "risky": false, "profile": {"bio": "software engineer 🇧🇷🇺🇾🇮🇹", "company": "🇧🇷🇺🇾"}},
+    {"id": "pos-flags-russia-in-row", "risky": true, "profile": {"bio": "🇺🇦🇷🇺 dev", "location": "🇩🇪🇷🇺"}}
   ]
 }

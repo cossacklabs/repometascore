@@ -8,6 +8,8 @@ from repometascore.text import normalize_text, word_phrase
     ('Озёрск', 'озерск'),
     ('Straße', 'strasse'),
     ('🇷🇺', '🇷🇺'),
+    ('🇧🇷🇺🇾🇮🇹', '🇧🇷 🇺🇾 🇮🇹'),
+    ('🇷🇺🇺🇦', '🇷🇺 🇺🇦'),
 ])
 def test_normalize_text(text, expected):
     assert normalize_text(text) == expected
@@ -18,6 +20,7 @@ def test_normalize_text(text, expected):
     ('Engineer\nMoscow', ' engineer moscow '),
     ('St.Petersburg, RU', ' st petersburg ru '),
     ('Moscow 🇷🇺!', ' moscow 🇷🇺 '),
+    ('dev 🇧🇷🇺🇾', ' dev 🇧🇷 🇺🇾 '),
     ('Ростов-на-Дону', ' ростов на дону '),
     ('  ', ''),
 ])
