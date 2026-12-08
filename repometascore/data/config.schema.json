@@ -14,6 +14,7 @@
     "sanctions_snapshot": {"type": "string", "description": "path to a sanctions snapshot (see examples/sanctions.example.json); not set or empty: the check is off"},
     "clone_history": {"type": "boolean"},
     "social_lookups": {"type": "boolean"},
+    "infra_lookups": {"type": "boolean"},
     "graphql_batch": {"type": "boolean"},
     "http_cache_path": {"type": "string"},
     "max_concurrent_requests": {"type": "integer", "minimum": 1},
