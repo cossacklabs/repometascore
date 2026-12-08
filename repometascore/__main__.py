@@ -46,6 +46,9 @@ async def main():
     parser.add_argument('--cache', metavar='CACHE_FILE', type=str, action='store',
                         help='keep GitHub responses in this file and revalidate them on the next run; '
                              'unchanged data then costs no rate limit. The file holds profile data')
+    parser.add_argument('--social-lookups', action='store_true',
+                        help='also read public profiles contributors link to on Bluesky, DEV.to, Hacker News '
+                             'and Stack Overflow; sends their handles to those services. Off by default')
     parser.add_argument('--twitter', action='store_true',
                         help='also look up Twitter profiles (unofficial API, may not work); off by default')
     args = parser.parse_args()
@@ -76,7 +79,8 @@ async def main():
 
     # pass tokens only when given via --tokenfile or GITHUB_TOKEN, so git_tokens from the config are not wiped
     risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens or None, verbose=args.verbose,
-                                      twitter_enabled=True if args.twitter else None, http_cache_path=args.cache)
+                                      twitter_enabled=True if args.twitter else None, http_cache_path=args.cache,
+                                      social_lookups=True if args.social_lookups else None)
     # always close the HTTP session, also when scanning or writing output fails
     try:
         repos_result_list: List[Tuple[bool, Repo]]

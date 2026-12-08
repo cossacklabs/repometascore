@@ -20,9 +20,10 @@ def captured(monkeypatch):
         pass
 
     class FakeRMS:
-        def __init__(self, config, git_tokens=None, verbose=0, twitter_enabled=None, http_cache_path=None):
+        def __init__(self, config, git_tokens=None, verbose=0, twitter_enabled=None, http_cache_path=None,
+                     social_lookups=None):
             seen.update(config=config, git_tokens=git_tokens, twitter_enabled=twitter_enabled,
-                        http_cache_path=http_cache_path)
+                        http_cache_path=http_cache_path, social_lookups=social_lookups)
             raise Stop
 
     monkeypatch.setattr(cli, 'RepoMetaScore', FakeRMS)
@@ -122,3 +123,8 @@ def test_new_output_file_is_owner_only(tmp_path):
 async def test_cache_flag(captured):
     assert (await captured('--cache', 'c.sqlite'))['http_cache_path'] == 'c.sqlite'
     assert (await captured())['http_cache_path'] is None
+
+
+async def test_social_lookups_flag(captured):
+    assert (await captured('--social-lookups'))['social_lookups'] is True
+    assert (await captured())['social_lookups'] is None
