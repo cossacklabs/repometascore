@@ -1,11 +1,14 @@
 """Sanctioned organizations matched by domain, from an offline snapshot."""
 import datetime
 import json
+from pathlib import Path
 
 from aioresponses import aioresponses
 
-from repometascore.sanctions import DEFAULT_SNAPSHOT, Sanctions
+from repometascore.sanctions import Sanctions
 from tests.test_scan import REPO, mock_repo
+
+EXAMPLE = Path(__file__).resolve().parent.parent / 'examples' / 'sanctions.example.json'
 
 ENTITY = {'name': 'ExampleCorp', 'domains': ['example.ru'], 'basis': 'Decree No. 1/2025',
           'reference': 'https://example.gov/1', 'from': '2025-01-01', 'until': '2030-01-01'}
@@ -26,8 +29,8 @@ def test_only_entries_in_force_are_used(tmp_path):
     assert s.match('notexample.ru') == [] and s.match('example.ru.evil.com') == []
 
 
-def test_bundled_snapshot_entries_have_basis_and_dates():
-    with open(DEFAULT_SNAPSHOT) as file:
+def test_example_snapshot_entries_have_basis_and_dates():
+    with open(EXAMPLE) as file:
         entities = json.load(file)['entities']
     for entity in entities:
         assert entity['domains'] and entity['basis'] and entity['reference'].startswith('https://')
@@ -57,3 +60,15 @@ async def test_empty_setting_turns_the_check_off(config_file, default_config):
     rms = RepoMetaScore(config=config_file({**default_config, 'git_tokens': ['t'], 'sanctions_snapshot': ''}))
     assert rms.sanctions is None
     await rms.close()
+
+
+async def test_check_is_off_without_a_snapshot(config_file, default_config):
+    from repometascore.repo_meta_score import RepoMetaScore
+    rms = RepoMetaScore(config=config_file({**default_config, 'git_tokens': ['t']}))
+    assert rms.sanctions is None
+    await rms.close()
+
+
+def test_no_snapshot_is_bundled():
+    import repometascore
+    assert not (Path(repometascore.__file__).parent / 'data' / 'sanctions.json').exists()
