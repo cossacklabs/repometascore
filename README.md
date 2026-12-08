@@ -18,14 +18,41 @@ RepoMetaScore analyses the given repository, collects information about its main
 
 You install the package, provide a link to the repository-in-question and check the output. The output contains risk ratings and info about each contributor. You decide whether to use the repository in your product.
 
-The default configuration uses a growing list of criteria to identify potentially problematic repositories: maintainers’ GitHub and Twitter profiles, location, commit history, email domain, etc. Use RepoMetaScore as a manual tool for one-time check, or change it to be a part of your CICD pipeline.
+The default configuration looks for ties to Russia in contributors' public data. Use RepoMetaScore as a manual tool for a one-time check, or make it a part of your CI/CD pipeline.
 
-⚠️ _The configurations are rather raw and still work in progress. Feel free to contribute!_
+⚠️ _The rules are still work in progress. A finding is a signal for a human reviewer, not a verdict about a person. Feel free to contribute!_
+
+### What it checks
+
+By default only the GitHub API is used. Everything that contacts another service is opt-in.
+
+| Signal | Where it looks | Weight | How to turn on |
+|---|---|---|---|
+| Location | profile, organizations the person is in | strong; ambiguous names such as `Tula` or `Perm` are medium | always |
+| Email domain | profile and commit emails: Russian zones (`.ru`, `.su`, `.рф`, ...) and mail providers (Yandex, Mail.ru, ...), compared by whole domain | strong | always |
+| Company | profile company, company names in the bio, the name of an owning organization | strong; words shared with other companies or languages (`SNS`, `Major`, `Energia`) are medium | always |
+| Bio, name, login, blog | flags, country names, Russian cities, blog hosts in Russian zones | strong to weak | always |
+| Russian-language text | commit messages and bio; Ukrainian, Belarusian, Bulgarian, Serbian and Turkic languages are told apart | medium | always |
+| Repository owner | the owner's own profile (user or organization) | sets a minimum repo score | always |
+| Accounts on Russian platforms | VK, OK, MAX, Rutube, Dzen, My World links in the profile | reported apart, not in the score | always |
+| Linked public profiles | Bluesky, DEV.to, Hacker News, Stack Overflow profiles the person links to | feeds the rules above | `--social-lookups` |
+| X (Twitter) profile | the handle in the GitHub profile | feeds the rules above | `--twitter` |
+| Commit time zones | most winter commits at `+03:00` (Moscow time all year) | weak | `--clone-history` |
+| Mail and DNS hosting | MX/NS of the person's own domains, ASN country of their mail servers | reported apart, not in the score | `--infra-lookups` |
+| Sanctions | domains of sanctioned organizations, from a snapshot you provide | reported apart, not in the score | `sanctions_snapshot` |
+
+Bots (`dependabot[bot]` and others) are left out of the scan.
+
+### How the score is computed
+
+Every rule has a weight. For each contributor the hits are added up: strong hits (`1.0`) count in full, at most `1.0` per field; medium hits (`0.6`) count once per field, so they need evidence from another field; weak hits (below `0.5`) add up to at most `0.5`, so weak evidence alone never marks anyone. A contributor with a total of `0.95` or more is risky.
+
+The repository score is the mean of three shares: commits by risky contributors, lines they changed, and risky contributors among all contributors. If the owner is risky, the mean is multiplied by `1.5` and is at least `0.8`, because the owner decides what is merged and released. The result is shown in percent: `90` and above is "Ultra high", `80` "High", `40` "Medium", below that "Low". `-v` output shows the parts that went into the score.
 
 
 ## Installation
 
-Requirements: Debian, Ubuntu, or Mac. Python 3.8+ installed.
+Requirements: Linux or macOS, Python 3.10+. `git` is needed only for `--clone-history`.
 
 Install RepoMetaScore via pip:
 
@@ -43,9 +70,9 @@ pip3 install https://github.com/cossacklabs/repometascore/archive/release.zip
 
 ## Usage
 
-1. [Follow GitHub guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token) to create new personal access token. We recommend creating a new, clean, token without any permissions.
+1. [Follow GitHub guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token) to create new personal access token. We recommend creating a new, clean, token without any permissions. A token with `read:user` lets the scan fetch up to 50 profiles per request, which is faster.
 
-2. Copy created token into a separate file, call it `token_file.txt`. If you want to extend the limitation of requests to GitHub API - you can create additional tokens from the **OTHER** GitHub account. And add it in the next line to `token_file.txt` 
+2. Put the token in the `GITHUB_TOKEN` environment variable, or copy it into a separate file, e.g. `token_file.txt`. If you want to extend the limitation of requests to GitHub API - you can create additional tokens from the **OTHER** GitHub account. And add it in the next line to `token_file.txt` 
 
 3. Run RepoMetaScore with default config, point it to the repository-in-question and provide a path to your `token_file.txt`:
 
@@ -54,6 +81,21 @@ python3 -m repometascore --url https://github.com/yandex/yandex-tank --tokenfile
 ```
 
    `--url` takes one or more repositories in any of the forms `https://github.com/owner/name`, `github.com/owner/name`, `owner/name`, `git@github.com:owner/name.git`.
+
+   Other options:
+
+   | Option | What it does |
+   |---|---|
+   | `--urlfile FILE` | read repositories from a file, one per line |
+   | `--config FILE` | use your own configuration (see below) |
+   | `--outputType json` | JSON instead of human-readable output |
+   | `--outputfile FILE` | write the report to a file (created with mode `0600`) |
+   | `--hide-pii` | leave names, emails, locations, bios and matched values out of the report |
+   | `--cache FILE` | keep GitHub responses in a file and revalidate them next time; a repeated scan uses almost no rate limit |
+   | `--social-lookups` | also read the public profiles contributors link to (Bluesky, DEV.to, Hacker News, Stack Overflow) |
+   | `--infra-lookups` | look up MX, NS and mail server ASN country of contributors' own domains; needs `pip install 'repometascore[infra]'` |
+   | `--clone-history` | clone the repository without file contents to read commit time zones; needs `git` |
+   | `--twitter` | also look up Twitter profiles (unofficial API, may not work) |
 
 4. The output is controlled by verbose parameter. By default, the verbose level is 0, which means the shortest output. To control verbosity, use `-v` param:
    - nothing 	- verbose with level 0. Output only risk level and percentage.
@@ -88,7 +130,7 @@ You can create your own configuration with specific rules in it, and specific yo
 
 1. Copy the default configuration file [config.json](https://github.com/cossacklabs/repometascore/blob/main/examples/config.json).
 
-2. Update `git_token` value to have your GitHub token: `"git_token": "ghp_KvDv..."`
+2. Put your GitHub token into the `git_tokens` list: `"git_tokens": ["ghp_KvDv..."]`, or leave it out and use `GITHUB_TOKEN`.
 
 3. Run RepoMetaScore with your config:
 
@@ -117,6 +159,10 @@ Variables that are used in the config file:
 | `graphql_batch` | `bool` | Optional. Default `true`. Fetch profiles and organization locations of up to 50 contributors with one GraphQL query instead of several REST requests per contributor. Users the query does not return are fetched over REST. |
 | `git_tokens`          | `List[str]`  | Your GitHub tokens as a list of strings. If you want to extend the limitation of requests to GitHub API - you can create additional tokens from the **OTHER** GitHub account. And add it as next `str` variable into `git_tokens` list. |
 | `twitter_enabled`     | `bool`       | Optional. Default `false`. Also look up Twitter profiles of contributors. Uses an unofficial web API that may stop working; failures are ignored. Same as the `--twitter` CLI flag.                                                                                    |
+| `social_lookups` | `bool` | Optional. Default `false`. Same as `--social-lookups`. |
+| `infra_lookups` | `bool` | Optional. Default `false`. Same as `--infra-lookups`. |
+| `clone_history` | `bool` | Optional. Default `false`. Same as `--clone-history`. |
+| `sanctions_snapshot` | `str` | Optional. Path to a sanctions snapshot (format in `examples/sanctions.example.json`). Not set: the sanctions check is off. |
 | `request_max_retries` | `int`        | Optional. Default `5`. It shows how often we should try to reconnect to some kinds of requests.                                                                                                                                         |
 | `request_min_await`   | `float`      | Optional. Default `5.0`. First wait (in seconds) before retrying a failed request or a GitHub "statistics are being computed" response. The wait doubles with every retry. |
 | `request_max_await`   | `float`      | Optional. Default `15.0`. Longest wait (in seconds) between retries. |
@@ -146,7 +192,7 @@ With `--social-lookups` the public profiles a contributor links to (in the GitHu
 
 With `--infra-lookups` (needs `pip install 'repometascore[infra]'`) the `infrastructure` field (`"category": "infra"`) checks where contributors' own email and blog domains are hosted: MX and NS hosts are matched as domains (`yandex.net`, `reg.ru`, `beget.com`, ...), and the registry country of the mail servers' IPs (`"match": "country"`, e.g. `ru`). A neutral domain with mail at Yandex or DNS at a Russian registrar depends on infrastructure the Russian state can reach, which matters for account recovery. Hits are reported apart, as `infrastructure` per repository and `infrastructure_exposure` per contributor, not as evidence about the person. A resolver that refuses some domains (some networks block Russian ones) leaves those domains without results.
 
-Domains of sanctioned organizations are checked against an offline snapshot, `repometascore/data/sanctions.json` (or the file in `sanctions_snapshot`; an empty value turns the check off). Every entry has the organization's domains, the legal basis, a reference and the dates it is in force, and only entries in force on the scan date are reported, apart from the score, as `sanctions`. The email domains, blog, social links and MX/NS hosts of every contributor are compared. Nothing is fetched. The bundled snapshot holds the 2017 Ukrainian sanctions against Yandex, Mail.Ru, VKontakte and Odnoklassniki with their original three-year term only, so it reports nothing until it is brought up to date from the State Register of Sanctions (https://drs.nsdc.gov.ua).
+Domains of sanctioned organizations can be checked against an offline snapshot that you provide in `sanctions_snapshot`. No snapshot is bundled, so the check is off by default: there is no public API to build one from automatically, and a list that is not kept up to date would report stale results. `examples/sanctions.example.json` shows the format: for every organization its domains, the legal basis, a reference and the dates it is in force (its entries have expired and match nothing). Only entries in force on the scan date are reported, apart from the score, as `sanctions`. The email domains, blog, social links and MX/NS hosts of every contributor are compared. Nothing is fetched. Check the entries against the State Register of Sanctions (https://drs.nsdc.gov.ua) before relying on them.
 
 With `--clone-history` (or `clone_history`) the time zones of all of a contributor's commits are read from a clone, matched by the emails seen in the API data. The `timezone` field's `msk` trigger fires when at least 5 commits fall in December to February and at least 80% of them are at `+03:00`: Moscow keeps `+03:00` all year, while Ukraine, Finland and the Baltics are at `+02:00` and central Europe at `+01:00` in winter. Turkey, Belarus, the Gulf and East Africa are at `+03:00` too, so the bundled rule is weak (`0.1`). A failed clone is reported as a repository error; the rest of the scan goes on.
 
@@ -161,9 +207,9 @@ With `--clone-history` (or `clone_history`) the time zones of all of a contribut
 
 # Next steps
 
-1. Improving location parsing & scores.
-2. Adding more checks, improving dictionaries.
-3. Adding risk factor based on comments language.
+1. Telling places with the same name apart (`Moscow, Idaho`) with a gazetteer.
+2. Calibrated weights instead of fixed strong/medium/weak levels.
+3. Keeping a sanctions snapshot up to date from the State Register of Sanctions.
 4. Adding checks inspired by [What are Weak Links in the npm Supply Chain?](https://arxiv.org/abs/2112.10165) paper.
 
 ---

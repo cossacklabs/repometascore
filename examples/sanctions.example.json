@@ -1,5 +1,5 @@
 {
-  "description": "Sanctioned organizations and the domains they run. Only entries in force on the scan date are reported. Before relying on it, check every entry against the State Register of Sanctions (https://drs.nsdc.gov.ua) and update 'until'.",
+  "description": "Example of the snapshot format, not a maintained list: the entries are the 2017 decree with its original term, which has ended, so they match nothing. Build your own snapshot from the State Register of Sanctions (https://drs.nsdc.gov.ua) and point sanctions_snapshot at it.",
   "retrieved": "2026-12-07",
   "entities": [
     {

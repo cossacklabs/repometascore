@@ -1,6 +1,7 @@
 """Sanctioned organizations matched by the domains they run, from a local snapshot.
 
-The snapshot (data/sanctions.json, or the file in the sanctions_snapshot setting) lists
+The snapshot is a file given in the sanctions_snapshot setting; none is bundled, so the
+check is off by default (examples/sanctions.example.json shows the format). It lists
 for every entity its domains, the legal basis, a reference and the dates it is in force.
 Only entries in force on the scan date are reported, with basis and dates. Nothing is
 fetched: the snapshot works offline and is updated by hand from the State Register of
@@ -8,17 +9,14 @@ Sanctions.
 """
 import datetime
 import json
-import os
 from typing import Dict, List, Optional
 
 from .domains import domain_matches
 
-DEFAULT_SNAPSHOT = os.path.join(os.path.dirname(__file__), 'data', 'sanctions.json')
-
 
 class Sanctions:
-    def __init__(self, path: str = None, today: datetime.date = None):
-        with open(path or DEFAULT_SNAPSHOT, encoding='utf-8') as file:
+    def __init__(self, path: str, today: datetime.date = None):
+        with open(path, encoding='utf-8') as file:
             snapshot = json.load(file)
         self.retrieved = snapshot.get('retrieved')
         self.today = today or datetime.date.today()

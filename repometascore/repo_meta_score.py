@@ -111,9 +111,9 @@ class RepoMetaScore:
         if clone_history is not None:
             self.config['clone_history'] = clone_history
         self.request_manager = RequestManager(self.config, verbose=verbose)
-        # offline snapshot; an empty "sanctions_snapshot" turns the check off
+        # offline snapshot given by the user; no snapshot is bundled, so the check is off without one
         snapshot = self.config.get('sanctions_snapshot')
-        self.sanctions = Sanctions(snapshot) if snapshot != '' else None
+        self.sanctions = Sanctions(snapshot) if snapshot else None
         self.repo_list = []
         self.verbose = verbose
         return
