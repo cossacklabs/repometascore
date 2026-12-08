@@ -159,6 +159,12 @@ class RepoMetaScore:
         for contributor in repo_scan.contributors_list:
             if contributor.url and isinstance(contributor.url, str):
                 user_contributors.append(contributor)
+        if self.config.get('graphql_batch', True) and user_contributors:
+            try:
+                await self.request_manager.github_api.prefetch_profiles([c.login for c in user_contributors])
+            except Exception as exception:
+                # not fatal: every profile is then fetched over REST
+                self.print(f"GraphQL prefetch failed, using REST: {exception}", verbose_level=4)
         for contributor in user_contributors:
             tasks.append(asyncio.ensure_future(self.__check_and_fill_contributor(repo_scan, contributor)))
         contributors = list(await asyncio.gather(*tasks))
