@@ -26,6 +26,9 @@ jobs:
         run: uv sync --locked
       - name: Run tests
         run: uv run pytest -q
+      - name: Rule precision report
+        if: matrix.python-version == '3.13'
+        run: uv run python -m tests.precision_report
 
   package:
     runs-on: ubuntu-latest

@@ -146,3 +146,18 @@ This software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIO
 
 Feel free to extend the configuration, rules, scoring and come back with PRs. Also, we are welcome contributions that aimed at automation: add to CICD, add to GitHub plugins, etc. 
 
+
+To work on the code, install the dev dependencies and run the tests with [uv](https://docs.astral.sh/uv/):
+
+```
+uv sync
+uv run pytest
+```
+
+When you change the rules in `config.json`, check how they do on the labelled profiles in `tests/fixtures/labelled_profiles.json` (synthetic, hand-labelled):
+
+```
+uv run python -m tests.precision_report
+```
+
+`tests/test_precision_baseline.py` lists the profiles the rules currently get wrong. Update it in the same change when a rule change fixes or breaks a case.
