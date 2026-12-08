@@ -61,7 +61,7 @@ class TwitterAPI(AbstractAPI):
         )
 
     async def handle_response_429(self, resp, **kwargs):
-        return True
+        return self.RATE_LIMITED
 
     # To get Twitter guest token
     # we need to make request on special url and get + activate our

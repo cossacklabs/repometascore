@@ -40,6 +40,8 @@ class GithubAPI(AbstractAPI):
     Handler202State = namedtuple("HandlerState202", ("lock", "retry_counter"))
 
     def __init__(self, session: aiohttp.ClientSession = None, config: Dict = None, verbose: int = 0):
+        if config is None:
+            config = {}
         super().__init__(session=session, config=config, verbose=verbose)
         self.auth_tokens = {}
         git_tokens = config.get('git_tokens', [])
@@ -128,7 +130,7 @@ class GithubAPI(AbstractAPI):
         resp_json = await resp.json()
         if isinstance(resp_json, dict):
             if resp_json.get('message', "") == self.EXCEEDED_SECONDARY_MSG:
-                return True
+                return self.RATE_LIMITED
             elif self.EXCEEDED_RATE_LIMIT_MSG in resp_json.get('message', ""):
                 raise TokenExceededRateLimit(resp_json.get('message', ""))
         await self.handle_unpredicted_response(resp=resp, **kwargs)
@@ -182,7 +184,7 @@ class GithubAPI(AbstractAPI):
                 if isinstance(event, asyncio.Event):
                     is_already_requesting = True
             else:
-                self.auth_tokens[token] = {"isGood": False, "reset": -1, "isFull": False, "event": None}
+                self.auth_tokens[token] = {"is_good": False, "reset_time": -1, "is_full": False, "event": None}
             if not is_already_requesting:
                 event = asyncio.Event()
                 self.auth_tokens[token]["event"] = event
@@ -358,7 +360,7 @@ class GithubAPI(AbstractAPI):
                 token_reset_time = token_info.get('reset_time', 0)
                 if token_reset_time >= int(time.time()):
                     is_greater_than_allowed_time = \
-                        is_greater_than_allowed_time and (int(time.time()) - token_reset_time) > \
+                        is_greater_than_allowed_time and (token_reset_time - int(time.time())) > \
                         self.allowed_time_to_wait
                     time_of_token_reset = min(time_of_token_reset, token_reset_time)
                 else:

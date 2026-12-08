@@ -15,17 +15,16 @@ async def main():
                     'Our GitHub repo: https://github.com/cossacklabs/risky-code-hunter'
     )
     group_repos = parser.add_mutually_exclusive_group(required=True)
-    group_configuration = parser.add_mutually_exclusive_group(required=True)
     group_output = parser.add_argument_group()
     group_repos.add_argument('--url', metavar='URL', type=str, nargs='*',
                              help='an url or list of urls to repos that needs to be checked')
     group_repos.add_argument('--urlfile', metavar='URL_FILE', type=str, action='store',
                              help='file with list of urls to repos that needs to be checked')
-    group_configuration.add_argument('--config', metavar='CONFIG_PATH', type=str, action='store',
-                                     default=os.path.join(os.path.dirname(__file__), 'data/config.json'),
-                                     help='path to configuration file')
-    group_configuration.add_argument('--tokenfile', metavar='GIT_TOKEN_FILE', type=str, action='store',
-                                     help='file with your github token in it')
+    parser.add_argument('--config', metavar='CONFIG_PATH', type=str, action='store',
+                        default=os.path.join(os.path.dirname(__file__), 'data/config.json'),
+                        help='path to configuration file')
+    parser.add_argument('--tokenfile', metavar='GIT_TOKEN_FILE', type=str, action='store',
+                        help='file with your github token in it; overrides git_tokens from the config')
     group_output.add_argument('--outputType', metavar='OUTPUT_TYPE', type=str, action='store',
                               choices=['human', 'json'], default='human',
                               help="output type_verbal. Can be either 'human' or 'json'. 'human' by default")
@@ -58,7 +57,8 @@ async def main():
         except FileNotFoundError:
             raise Exception("Wrong file with urls has been provided!")
 
-    risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens, verbose=args.verbose,
+    # pass tokens only when a token file was given, so git_tokens from the config are not wiped
+    risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens or None, verbose=args.verbose,
                                       twitter_enabled=True if args.twitter else None)
 
     repos_result_list: List[Tuple[bool, Repo]]

@@ -238,8 +238,6 @@ class Repo:
         separator = '=' * 40
         result = [f"Results of scanning https://github.com/{self.repo_author}/{self.repo_name}:"]
         for contributor in self.risky_contributors_list:
-            if self.repo_author is contributor.login:
-                continue
             result.append("That contributor triggered rules:")
             for triggeredRule in contributor.triggered_rules:
                 result.append(triggeredRule.description)
