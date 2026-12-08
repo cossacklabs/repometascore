@@ -9,6 +9,8 @@ from tests.precision_report import evaluate, summarize
 # profiles the bundled rules currently get wrong, with the roadmap PR expected to fix them
 KNOWN_WRONG = {
     # false negatives
+    # a medium signal alone is not enough; its weight waits for the decision model
+    'pos-commits-russian-alone': 'weights',
     # false positives
     'neg-moscow-idaho': 'PR-18',
     'neg-tula-mexico': 'PR-18',

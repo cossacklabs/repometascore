@@ -23,6 +23,7 @@
     {"id": "pos-name-cyrillic-city", "risky": true, "profile": {"location": "Екатеринбург"}},
     {"id": "pos-location-spb-abbrev", "risky": true, "profile": {"location": "СПб"}},
     {"id": "pos-bio-cyrillic-country", "risky": true, "profile": {"bio": "Разработчик из России"}},
+    {"id": "pos-commits-russian-alone", "risky": true, "profile": {"commit_messages": ["Исправлена ошибка в парсере", "Добавлены тесты для сборки", "Обновлён README"]}},
 
     {"id": "neg-clean", "risky": false, "profile": {"location": "Berlin, Germany", "email": "dev@example.org", "company": "Acme", "bio": "I write Go"}},
     {"id": "neg-ukraine-city", "risky": false, "profile": {"location": "Kyiv, Ukraine"}},
@@ -47,6 +48,9 @@
     {"id": "neg-location-donetsk-ua", "risky": false, "profile": {"location": "Donetsk, Ukraine"}},
     {"id": "neg-blog-github-io", "risky": false, "profile": {"blog": "https://someone.github.io"}},
     {"id": "neg-blog-truck", "risky": false, "profile": {"blog": "https://truckers.example.com"}},
-    {"id": "neg-location-buy", "risky": false, "profile": {"location": "Buy now, pay later"}}
+    {"id": "neg-location-buy", "risky": false, "profile": {"location": "Buy now, pay later"}},
+    {"id": "neg-commits-ukrainian", "risky": false, "profile": {"commit_messages": ["Виправлено помилку в парсері", "Додано тести для збірки", "Оновлено README"]}},
+    {"id": "neg-commits-one-russian-quote", "risky": false, "profile": {"commit_messages": ["fix parser", "add tests", "bump deps", "docs", "refactor", "ci", "lint", "types", "release", "Revert 'Исправлена ошибка в парсере'", "cleanup", "fix ci"]}},
+    {"id": "neg-bio-ukrainian", "risky": false, "profile": {"bio": "Розробник з Києва, пишу на Go"}}
   ]
 }

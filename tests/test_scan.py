@@ -196,3 +196,14 @@ async def test_risky_owner_is_found_whatever_the_url_case(scanner):
         [(ok, repo)] = await scanner.scan_repos(['https://github.com/ACME/widget'])
     assert ok is True
     assert repo.risky_author is not None and repo.risky_author.login == 'acme'
+
+
+async def test_commit_messages_are_collected_but_not_output(scanner):
+    with aioresponses() as m:
+        m.get(re.compile(rf'(?i){API}/repos/{REPO}/commits\?.*author=alice\b.*'),
+              payload=[{'commit': {'author': {'name': 'alice'}, 'message': 'fix parser'}}], repeat=True)
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    [alice] = repo.contributors_list
+    assert alice.commit_messages == ['fix parser']
+    assert 'commit_messages' not in alice.get_json()
