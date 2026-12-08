@@ -77,3 +77,23 @@ class BodyResponse(FakeResponse):
     async def json(self):
         import json
         return json.loads(self._raw)
+
+
+def test_existing_cache_file_is_made_private(tmp_path):
+    path = tmp_path / 'cache.sqlite'
+    path.touch(mode=0o644)
+    os.chmod(path, 0o644)
+    from repometascore.http_cache import HttpCache
+    HttpCache(str(path)).close()
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+
+
+async def test_token_is_sent_only_to_the_github_api(tmp_path):
+    import pytest
+    session = FakeSession(lambda n, **kw: FakeResponse(200))
+    api = GithubAPI(session=session, config={'git_tokens': ['t']})
+    for url in ['https://evil.example/users/bob', 'http://api.github.com/users/bob',
+                'https://api.github.com.evil.example/users/bob']:
+        with pytest.raises(ValueError):
+            await api.request('GET', url)
+    assert session.calls == 0

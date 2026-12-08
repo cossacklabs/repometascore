@@ -68,6 +68,36 @@ async def test_history_is_matched_by_email(config_file, default_config, monkeypa
     repo.get_verbose_output(verbose_level=1, output_type='json')  # the clone task is not in the output
 
 
+async def test_case_variants_of_an_email_count_commits_once(config_file, default_config):
+    import asyncio
+    from repometascore.contributor import Contributor
+    from repometascore.repo_meta_score import RepoMetaScore
+
+    class Scan:
+        errors = []
+        history = asyncio.get_running_loop().create_future()
+    Scan.history.set_result({'bob@example.org': [at(2024, 1, 180)] * 3})
+    rms = RepoMetaScore(config=config_file({**default_config, 'git_tokens': ['t']}))
+    bob = Contributor({'login': 'bob', 'url': 'https://api.github.com/users/bob'})
+    bob.emails = {'bob@example.org', 'Bob@Example.org'}
+    await rms._RepoMetaScore__attach_history(Scan, bob)
+    await rms.close()
+    assert len(bob.commit_offsets) == 3
+
+
+def test_log_uses_raw_author_emails(monkeypatch):
+    import asyncio
+    seen = []
+
+    async def fake_run(*args, timeout):
+        seen.append(args)
+        return b''
+    monkeypatch.setattr(git_history, '_run', fake_run)
+    monkeypatch.setattr(git_history.shutil, 'which', lambda name: '/usr/bin/git')
+    asyncio.run(git_history.load_history('acme', 'widget'))
+    assert any('--format=%ae%x09%ad' in args for args in seen)
+
+
 async def test_failed_clone_is_one_repository_error(config_file, default_config, monkeypatch):
     repo, _ = await scan(config_file, default_config, monkeypatch, CloneFailed('git clone failed: denied'))
     assert repo.get_errors() == ['repository: history: CloneFailed: git clone failed: denied']

@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
 from .domains import domain_matches, email_domain, find_links, normalize_domain, url_host
-from .git_history import constant_utc_plus_3, load_history
+from .git_history import constant_utc_plus_3, load_history, winter_offsets
 from .infrastructure import own_domains
 from .sanctions import Sanctions
 from .language import is_russian, russian_share
@@ -224,8 +224,9 @@ class RepoMetaScore:
             if not any(error.startswith('history:') for error in repo_scan.errors):
                 repo_scan.add_error('history', exception)
             return
-        for email in contributor.emails:
-            contributor.commit_offsets.extend(history.get(email.strip().lower(), []))
+        # 'Ivan@Example.com' and 'ivan@example.com' are one history key: add its commits once
+        for email in sorted({email.strip().lower() for email in contributor.emails}):
+            contributor.commit_offsets.extend(history.get(email, []))
 
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):
         try:
@@ -272,39 +273,43 @@ class RepoMetaScore:
     def __check_timezone(contributor: Contributor, field: Dict) -> List[TriggeredRule]:
         if not constant_utc_plus_3(contributor.commit_offsets):
             return []
+        at_plus_3, winter = winter_offsets(contributor.commit_offsets)
         triggered = []
         for rule in field['rules']:
             if 'msk' in rule['triggers']:
                 rule_hit = TriggeredRule(field_name=field['name'], type_verbal=rule['type'], trigger='msk',
-                                         value=f"+03:00 in winter ({len(contributor.commit_offsets)} commits)",
+                                         value=f"+03:00 in winter ({at_plus_3} of {winter} winter commits)",
                                          risk_value=rule['risk_value'], rule_id=rule.get('id'))
                 rule_hit.sources = ['history']
                 triggered.append(rule_hit)
         return triggered
 
-    # MX and NS hosts are matched as domains, ASN countries as country codes
+    # MX and NS hosts are matched as domains, ASN countries as country codes.
+    # One row per domain, rule and trigger: a domain with two MX and four NS hosts at the
+    # same provider is one finding, its value lists the hosts.
     @staticmethod
     def __check_infrastructure(contributor: Contributor, field: Dict) -> List[TriggeredRule]:
         triggered = []
         for domain, info in sorted(contributor.infrastructure.items()):
+            found = {}  # (rule index, trigger) -> list of "MX host" / "AS123 (host)"
             for record in ('mx', 'ns'):
                 for host in info.get(record, []):
-                    for rule in field['rules']:
+                    for index, rule in enumerate(field['rules']):
                         if rule.get('match') != 'domain':
                             continue
                         for trigger in rule['triggers']:
                             if domain_matches(host, trigger):
-                                triggered.append(TriggeredRule(
-                                    field_name=field['name'], type_verbal=rule['type'], trigger=trigger,
-                                    value=f"{host} ({record.upper()} of {domain})", risk_value=rule['risk_value'],
-                                    rule_id=rule.get('id')))
+                                found.setdefault((index, trigger), []).append(f"{record.upper()} {host}")
             for asn, country, host in info.get('asn', []):
-                for rule in field['rules']:
+                for index, rule in enumerate(field['rules']):
                     if rule.get('match') == 'country' and country.upper() in {t.upper() for t in rule['triggers']}:
-                        triggered.append(TriggeredRule(
-                            field_name=field['name'], type_verbal=rule['type'], trigger=country.upper(),
-                            value=f"{asn} {country} ({host}, {domain})", risk_value=rule['risk_value'],
-                            rule_id=rule.get('id')))
+                        found.setdefault((index, country.upper()), []).append(f"{asn} {country} ({host})")
+            for (index, trigger), hosts in found.items():
+                rule = field['rules'][index]
+                triggered.append(TriggeredRule(
+                    field_name=field['name'], type_verbal=rule['type'], trigger=trigger,
+                    value=f"{domain}: {', '.join(dict.fromkeys(hosts))}", risk_value=rule['risk_value'],
+                    rule_id=rule.get('id')))
         for rule in triggered:
             rule.category = field.get('category', 'infra')
             rule.sources = ['infrastructure']

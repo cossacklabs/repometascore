@@ -128,3 +128,11 @@ async def test_debug_output_does_not_show_tokens(capsys):
                           auth_check=True)
     err = capsys.readouterr().err
     assert 'secret-token' not in err and '<redacted>' in err
+
+
+async def test_stats_polling_does_not_spend_the_retry_budget(fake_session, fake_response):
+    session = fake_session(lambda n, **kw: fake_response(202, {}))
+    api = GithubAPI(session=session, config={'request_max_retries': 1})
+    resp = await api.request('GET', 'https://api.github.com/repos/o/r/stats/contributors', auth_check=True)
+    assert resp.status == 202
+    assert session.calls == 6  # first answer + 5 polls, then the handler gives up

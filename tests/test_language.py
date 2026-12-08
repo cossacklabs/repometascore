@@ -25,6 +25,11 @@ def test_russian(text):
     'fix typo in README',                         # English
     'Ок',                                         # too short
     'Москва',                                     # too short, a name rather than text
+    'Додано тести для модуля',                    # Ukrainian without і ї є ґ
+    'Уже додано тести',                           # Ukrainian
+    'Кыргызстандын түштүгүндө жашайм',            # Kyrgyz (ы, ү)
+    'Қазақстан Республикасының астанасы',        # Kazakh
+    'Нужно е да се оправи бързо',                 # Bulgarian
 ])
 def test_not_russian(text):
     assert not is_russian(text)

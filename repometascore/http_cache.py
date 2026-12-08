@@ -33,8 +33,9 @@ class CachedResponse:
 class HttpCache:
     def __init__(self, path: str):
         # profiles in the cache are personal data: the file is readable by its owner only
-        if not os.path.exists(path):
-            os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
+        # an existing file keeps its mode on open: narrow it too
+        os.chmod(path, 0o600)
         self._db = sqlite3.connect(path)
         self._db.execute('CREATE TABLE IF NOT EXISTS responses (key TEXT PRIMARY KEY, etag TEXT, body BLOB)')
 

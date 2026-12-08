@@ -1,20 +1,23 @@
-"""Detects Russian text, as opposed to other languages written in Cyrillic."""
+"""Detects Russian text, as opposed to Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian
+and the Turkic languages written in Cyrillic. Mongolian without its own letters ө ү can
+still read as Russian: the signal is medium for that reason."""
 import re
 import unicodedata
 
-_CYRILLIC_WORD = re.compile(r'[а-яёіїєґўјљњћђџѓќѕ]+')
-# letters Russian does not have: Ukrainian і ї є ґ, Belarusian і ў, Serbian/Macedonian ј љ њ ћ ђ џ ѓ ќ ѕ
-_NOT_RUSSIAN = frozenset('іїєґўјљњћђџѓќѕ')
+_CYRILLIC_WORD = re.compile(r'[а-яёіїєґўјљњћђџѓќѕәғқңөұүһҡҙҫҗӣӯӊ]+')
+# letters Russian does not have: Ukrainian і ї є ґ, Belarusian і ў, Serbian/Macedonian ј љ њ ћ ђ џ ѓ ќ ѕ,
+# Kazakh, Kyrgyz, Tatar, Bashkir, Mongolian and others ә ғ қ ң ө ұ ү һ ҡ ҙ ҫ җ ӣ ӯ ӊ
+_NOT_RUSSIAN = frozenset('іїєґўјљњћђџѓќѕәғқңөұүһҡҙҫҗӣӯӊ')
 # Russian letters that Ukrainian and Bulgarian do not have (Belarusian has them, but also і/ў)
 _RUSSIAN_ONLY = frozenset('ыэё')
 # frequent words of Russian (commit messages included) that are not words in Ukrainian,
 # Belarusian or Bulgarian; written with е, ё is folded to е before the lookup
 _RUSSIAN_WORDS = frozenset({
-    'что', 'это', 'для', 'который', 'которые', 'если', 'только', 'уже', 'было', 'когда', 'чтобы',
+    'что', 'это', 'который', 'которые', 'если', 'только', 'было', 'когда', 'чтобы',
     'также', 'теперь', 'потому', 'нет', 'сейчас', 'исправлен', 'исправлена', 'исправлено',
     'исправление', 'исправления', 'добавлен', 'добавлена', 'добавлено', 'удален', 'удалена',
     'удалено', 'изменения', 'ошибка', 'ошибки', 'ошибку',
-    'немного', 'очень', 'где', 'можно', 'нужно', 'надо', 'спасибо', 'привет', 'сделал', 'сделано',
+    'немного', 'очень', 'где', 'можно', 'надо', 'спасибо', 'сделал', 'сделано',
     'работаю', 'занимаюсь',
 })
 MIN_LETTERS = 8

@@ -53,3 +53,15 @@ async def test_social_links_are_personal_data(scanner):
     assert 'social_links' not in hidden and 'vk.com/bob' not in str(hidden)
     # the social hit does not change the score of an already risky contributor
     assert bob.risk_rating == 1.0 and bob.social_exposure == 0.15
+
+
+def test_find_links_keeps_punycode_and_skips_email_local_parts():
+    assert find_links('see xn--e1afmkfd.xn--p1ai/about') == ['xn--e1afmkfd.xn--p1ai/about']
+    assert find_links('mail ivan.petrov@yandex.ru') == []
+
+
+def test_find_links_is_fast_on_long_dotted_text():
+    import time
+    start = time.monotonic()
+    find_links('a.' * 100_000)
+    assert time.monotonic() - start < 1
