@@ -25,6 +25,10 @@ class Contributor:
     location: Set[str]
     emails: Set[str]
     twitter_username: Set[str]
+    # links to the user's accounts on other platforms: social_accounts, blog, bio
+    social_links: Set[str]
+    # sum of the weights of 'social' rules, capped at 1; not part of risk_rating
+    social_exposure: float
     # messages of the contributor's commits in the scanned repository (not shown in the output)
     commit_messages: List[str]
     # where each collected value came from: normalized value -> {'profile', 'commits', ...}
@@ -52,7 +56,7 @@ class Contributor:
 
     # profile details left out of the output when include_pii is off;
     # the login and profile URL stay, they are what a reviewer looks up
-    PII_FIELDS: Tuple = ('names', 'emails', 'location', 'bio', 'company', 'blog', 'twitter_username')
+    PII_FIELDS: Tuple = ('names', 'emails', 'location', 'bio', 'company', 'blog', 'twitter_username', 'social_links')
 
     def __init__(self, input_dict=None):
         self.login = str()
@@ -62,6 +66,8 @@ class Contributor:
         self.deletions = int()
         self.delta = int()
         self.location = set()
+        self.social_links = set()
+        self.social_exposure = 0.0
         self.emails = set()
         self.twitter_username = set()
         self.commit_messages = []
@@ -192,6 +198,7 @@ class Contributor:
         sources = {
             'commits': self.fill_with_commits_info(repo_author, repo_name, request_manager.github_api),
             'organizations': self.fill_with_companies_info(request_manager.github_api),
+            'social_accounts': self.fill_with_social_accounts(request_manager.github_api),
             'twitter': self.fill_with_twitter_info(request_manager.twitter_api),
         }
         # one failing source must not discard what the others collected
@@ -268,6 +275,18 @@ class Contributor:
                 self.add_source(location, 'organization')
         return
 
+    async def fill_with_social_accounts(self, github_api):
+        if not (isinstance(self.url, str) and self.url):
+            return
+        for account in await github_api.get_user_social_accounts(self.url):
+            link = account.get('url')
+            if isinstance(link, str) and link:
+                self.add_social_link(link, 'social_accounts')
+
+    def add_social_link(self, link: str, source: str):
+        self.social_links.add(link)
+        self.add_source(link, source)
+
     async def fill_with_twitter_info(self, twitter_api: TwitterAPI):
         if not isinstance(self.twitter_username, Set):
             return
@@ -296,6 +315,7 @@ class Contributor:
         result['location'] = list(self.location)
         result['bio'] = list(self.bio)
         result['twitter_username'] = list(self.twitter_username)
+        result['social_links'] = sorted(self.social_links)
         # message texts are only an input for rules; they can be long and quote other people
         result.pop('commit_messages', None)
         # shown per triggered rule as 'sources'
@@ -330,11 +350,15 @@ class Contributor:
         seen = set()
         weak = negative = 0.0
         per_field = {}
+        social = 0.0
         for rule in self.triggered_rules:
             key = (rule.field_name, rule.rule_id, normalize_text(rule.trigger))
             if key in seen:
                 continue
             seen.add(key)
+            if rule.category != 'risk':
+                social += rule.risk_value
+                continue
             if rule.risk_value < 0:
                 negative += rule.risk_value
             elif rule.risk_value < weak_cap:
@@ -344,3 +368,4 @@ class Contributor:
         self.risk_rating = round(
             sum(min(total, field_cap) for total in per_field.values()) + min(weak, weak_cap) + negative, 6
         )
+        self.social_exposure = round(min(social, 1.0), 6)

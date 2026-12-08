@@ -33,6 +33,7 @@ def mock_repo(m, users, failing=()):
     for login, profile in users.items():
         m.get(f'{API}/users/{login}', payload=user(login, **profile), repeat=True)
         m.get(re.compile(rf'{API}/users/{login}/orgs\b.*'), payload=[], repeat=True)
+        m.get(re.compile(rf'{API}/users/{login}/social_accounts\b.*'), payload=[], repeat=True)
         m.get(re.compile(rf'(?i){API}/repos/{REPO}/commits\?.*author={login}\b.*'),
               payload=[{'commit': {'author': {'name': login, 'email': f'{login}@example.org'}}}], repeat=True)
     # the owner is looked up when it is not a contributor; a clean organization by default

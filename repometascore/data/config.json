@@ -3119,6 +3119,52 @@
           "risk_value": 0.6
         }
       ]
+    },
+    {
+      "name": "social",
+      "category": "social",
+      "rules": [
+        {
+          "id": "social.max",
+          "match": "domain",
+          "triggers": [
+            "max.ru"
+          ],
+          "type": "Social",
+          "risk_value": 0.2
+        },
+        {
+          "id": "social.vk_ok",
+          "match": "domain",
+          "triggers": [
+            "vk.com",
+            "vk.ru",
+            "ok.ru"
+          ],
+          "type": "Social",
+          "risk_value": 0.15
+        },
+        {
+          "id": "social.mailru_rutube",
+          "match": "domain",
+          "triggers": [
+            "my.mail.ru",
+            "rutube.ru"
+          ],
+          "type": "Social",
+          "risk_value": 0.1
+        },
+        {
+          "id": "social.dzen",
+          "match": "domain",
+          "triggers": [
+            "dzen.ru",
+            "zen.yandex.ru"
+          ],
+          "type": "Social",
+          "risk_value": 0.05
+        }
+      ]
     }
   ]
 }

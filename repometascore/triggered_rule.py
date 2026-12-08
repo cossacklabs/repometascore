@@ -11,11 +11,14 @@ class TriggeredRule:
     rule_id: str
     # where the matched value came from: 'profile', 'commits', 'organization', 'twitter'
     sources: List[str]
+    # 'risk' counts towards risk_rating; other categories (e.g. 'social') are reported apart
+    category: str
     description: str
 
     def __init__(self, field_name, type_verbal, trigger, value, risk_value, rule_id=None):
         self.rule_id = rule_id
         self.sources = []
+        self.category = 'risk'
         self.field_name = field_name
         self.type_verbal = type_verbal
         self.trigger = trigger

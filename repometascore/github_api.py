@@ -398,7 +398,8 @@ class GithubAPI(AbstractAPI):
     # the GraphQL `email` field needs one of these scopes, REST shows a public email without any
     EMAIL_SCOPES = {'user', 'read:user', 'user:email'}
     GRAPHQL_PROFILE_FIELDS = 'login name location email company websiteUrl bio twitterUsername'
-    GRAPHQL_ORG_FIELDS = 'organizations(first: 100) { totalCount nodes { location } }'
+    GRAPHQL_ORG_FIELDS = ('organizations(first: 100) { totalCount nodes { location } } '
+                          'socialAccounts(first: 100) { totalCount nodes { url } }')
 
     # Whole profiles come from GraphQL only when every token may read the email field;
     # otherwise GraphQL gives organization locations and profiles come from REST.
@@ -445,11 +446,16 @@ class GithubAPI(AbstractAPI):
                 if alias in not_found:
                     await self._cache.set(('profile', url), {})
                     await self._cache.set(('orgs', url), [])
+                    await self._cache.set(('social', url), [])
                 continue
             orgs = user.get('organizations') or {}
             nodes = orgs.get('nodes') or []
             if orgs.get('totalCount', 0) <= len(nodes):
                 await self._cache.set(('orgs', url), [{'location': node.get('location')} for node in nodes if node])
+            social = user.get('socialAccounts') or {}
+            social_nodes = social.get('nodes') or []
+            if social and social.get('totalCount', 0) <= len(social_nodes):
+                await self._cache.set(('social', url), [{'url': node.get('url')} for node in social_nodes if node])
             if not with_profiles:
                 continue
             await self._cache.set(('profile', url), {
@@ -463,6 +469,18 @@ class GithubAPI(AbstractAPI):
                 'bio': user.get('bio'),
                 'twitter_username': user.get('twitterUsername'),
             })
+
+    # social accounts the user listed in the profile, e.g. [{'provider': 'generic', 'url': '...'}]
+    # https://docs.github.com/en/rest/users/social-accounts#list-social-accounts-for-a-user
+    async def get_user_social_accounts(self, user_url) -> List[Dict]:
+        async def fetch():
+            try:
+                resp = await self.request(method=HTTP_METHOD.GET, url=user_url + "/social_accounts",
+                                          params={'per_page': 100})
+            except PageNotFound:
+                return []
+            return await self._json_list(resp)
+        return await self.cached_call(('social', user_url.lower()), fetch, timeout=self.allowed_time_to_wait)
 
     # get companies (organizations) list of specific user
     # get companies (organizations) list of specific user

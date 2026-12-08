@@ -1,5 +1,10 @@
 """Domain helpers for rule matching: normalization and exact, label-wise comparison."""
+import re
+from typing import List
 from urllib.parse import urlparse
+
+# a link in free text: optional scheme, two or more labels, optional path
+_LINK = re.compile(r'(?:https?://)?(?:[\w-]+\.)+[^\W\d_]{2,}(?:/[^\s<>"\')]*)?', re.UNICODE)
 
 
 def _label_to_unicode(label: str) -> str:
@@ -48,3 +53,10 @@ def domain_matches(host: str, domain: str) -> bool:
     """
     host, domain = normalize_domain(host), normalize_domain(domain)
     return bool(host and domain) and (host == domain or host.endswith('.' + domain))
+
+
+def find_links(text) -> List[str]:
+    """Link-like tokens in free text: 'vk.com/foo', 'https://ok.ru/x'. Emails are skipped."""
+    text = str(text or '')
+    return [match.group(0).rstrip('.,;:!?') for match in _LINK.finditer(text)
+            if match.start() == 0 or text[match.start() - 1] != '@']

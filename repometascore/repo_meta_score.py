@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
-from .domains import domain_matches, email_domain, normalize_domain, url_host
+from .domains import domain_matches, email_domain, find_links, normalize_domain, url_host
 from .language import is_russian, russian_share
 from .text import normalize_text, word_phrase
 from .request_manager import RequestManager
@@ -201,7 +201,24 @@ class RepoMetaScore:
             pass
         return contributor
 
+    # Links to platforms listed in a 'social' field are collected from the blog and bio.
+    # A blog that is such a link is a social account, not the person's own site, so the
+    # blog rules (e.g. zone 'ru' for ok.ru) do not see it.
+    def __collect_social_links(self, contributor: Contributor):
+        domains = [trigger for field in self.config['fields'] if field['name'].lower() == 'social'
+                   for rule in field['rules'] for trigger in rule['triggers']]
+        if not domains:
+            return
+        if any(domain_matches(url_host(contributor.blog), domain) for domain in domains):
+            contributor.add_social_link(contributor.blog, 'profile')
+            contributor.blog = ""
+        for bio in contributor.bio:
+            for link in find_links(bio):
+                if any(domain_matches(url_host(link), domain) for domain in domains):
+                    contributor.add_social_link(link, 'profile')
+
     async def __check_contributor(self, contributor):
+        self.__collect_social_links(contributor)
         for field in self.config['fields']:
             if field['name'].lower() == 'login':
                 await self.__check_contributor_login(contributor, field, RULES_CHECK_MODE.SUB_STR)
@@ -226,6 +243,13 @@ class RepoMetaScore:
                 await self.__check_contributor_bio(contributor, field, RULES_CHECK_MODE.SUB_STR)
             elif field['name'].lower() == 'russian_text':
                 contributor.add_triggered_rules(self.__check_russian_text(contributor, field))
+            elif field['name'].lower() == 'social':
+                rules = []
+                for link in sorted(contributor.social_links):
+                    rules.extend(self.__check_field_rules_domain(url_host(link), link, field))
+                for rule in rules:
+                    rule.category = field.get('category', 'social')
+                contributor.add_triggered_rules(rules)
         for triggered_rule in contributor.triggered_rules:
             if not triggered_rule.sources:
                 triggered_rule.sources = contributor.sources_of(triggered_rule.value)
