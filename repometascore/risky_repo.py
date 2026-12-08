@@ -378,7 +378,8 @@ class Repo:
             result.append("Rules behind risky contributors: " +
                           ', '.join(f"{rule_id} ({count})" for rule_id, count in rules.items()))
         for category, title in (('social', 'Accounts on Russian platforms'),
-                                ('infra', 'Domains on Russian infrastructure')):
+                                ('infra', 'Domains on Russian infrastructure'),
+                                ('sanctions', 'Domains of sanctioned organizations')):
             summary = self.get_category_summary(category)
             if summary['contributors']:
                 result.append(f"{title} (not in the score): {summary['contributors']} contributor(s): " +
@@ -424,6 +425,7 @@ class Repo:
         result['rules_summary'] = self.get_rules_summary()
         result['social_exposure'] = self.get_social_summary()
         result['infrastructure'] = self.get_category_summary('infra')
+        result['sanctions'] = self.get_category_summary('sanctions')
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
@@ -442,6 +444,7 @@ class Repo:
         result['rules_summary'] = self.get_rules_summary()
         result['social_exposure'] = self.get_social_summary()
         result['infrastructure'] = self.get_category_summary('infra')
+        result['sanctions'] = self.get_category_summary('sanctions')
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
@@ -464,6 +467,7 @@ class Repo:
         result['rules_summary'] = self.get_rules_summary()
         result['social_exposure'] = self.get_social_summary()
         result['infrastructure'] = self.get_category_summary('infra')
+        result['sanctions'] = self.get_category_summary('sanctions')
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
