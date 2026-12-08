@@ -30,4 +30,6 @@ class RequestManager:
     async def close_session(self):
         if self.__session and not self.__session.closed:
             await self.__session.close()
+        if self.github_api.http_cache:
+            self.github_api.http_cache.close()
         return

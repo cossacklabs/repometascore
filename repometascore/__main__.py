@@ -43,6 +43,9 @@ async def main():
     group_output.add_argument('--hide-pii', action='store_true',
                               help='leave names, emails, locations, bios and matched values of contributors '
                                    'out of the report; it then has logins, rule ids and scores only')
+    parser.add_argument('--cache', metavar='CACHE_FILE', type=str, action='store',
+                        help='keep GitHub responses in this file and revalidate them on the next run; '
+                             'unchanged data then costs no rate limit. The file holds profile data')
     parser.add_argument('--twitter', action='store_true',
                         help='also look up Twitter profiles (unofficial API, may not work); off by default')
     args = parser.parse_args()
@@ -73,7 +76,7 @@ async def main():
 
     # pass tokens only when given via --tokenfile or GITHUB_TOKEN, so git_tokens from the config are not wiped
     risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens or None, verbose=args.verbose,
-                                      twitter_enabled=True if args.twitter else None)
+                                      twitter_enabled=True if args.twitter else None, http_cache_path=args.cache)
     # always close the HTTP session, also when scanning or writing output fails
     try:
         repos_result_list: List[Tuple[bool, Repo]]

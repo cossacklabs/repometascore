@@ -10,6 +10,7 @@ import aiohttp
 
 from .abstract_api import AbstractAPI
 from .constants import HTTP_METHOD
+from .http_cache import CachedResponse, HttpCache
 
 
 class BadToken(Exception):
@@ -66,6 +67,7 @@ class GithubAPI(AbstractAPI):
         self.check_auth_token_lock = asyncio.Lock()
         self.__print_timestamps = {}
         self.allowed_time_to_wait = int(os.environ.get('ALLOWED_TIME_TO_WAIT', self.ALLOWED_TIME_TO_WAIT_DEFAULT))
+        self.http_cache = HttpCache(config['http_cache_path']) if config.get('http_cache_path') else None
         return
 
     async def initialize_tokens(self) -> bool:
@@ -85,6 +87,8 @@ class GithubAPI(AbstractAPI):
             401: self.handle_response_401,
             # returned in cases of exceeding secondary or primary token rate limits
             403: self.handle_response_403,
+            # not modified: the cached response (sent with If-None-Match) is still current
+            304: self.handle_response_200,
             # occurred in case of incorrect URL or deleted GitHub page
             404: self.handle_response_404,
             # returned for commits of an empty repository
@@ -483,14 +487,28 @@ class GithubAPI(AbstractAPI):
             result = await super().request(method=method, url=url, params=params, data=data, headers=headers)
             return result
         headers = {**self.API_HEADERS, **(headers or {})}
+        cache_key = cached = None
+        if self.http_cache and method == HTTP_METHOD.GET:
+            cache_key = HttpCache.key(method, url, params)
+            cached = self.http_cache.get(cache_key)
+            if cached:
+                headers['If-None-Match'] = cached[0]
         while True:
             headers['Authorization'] = await self.get_random_token()
             try:
                 result = await super().request(method=method, url=url, params=params, data=data, headers=headers)
-                return result
+                break
             except TokenExceededRateLimit:
                 await self.check_auth_token(headers['Authorization'])
                 continue
+        if cache_key:
+            if result.status == 304 and cached:
+                return CachedResponse(cached[1], dict(result.headers))
+            etag = result.headers.get('ETag') or result.headers.get('etag')
+            if result.status == 200 and etag:
+                # the connection is released by now: read() would refuse, text() uses the body read before
+                self.http_cache.put(cache_key, etag, (await result.text()).encode('utf-8'))
+        return result
 
     def print(self, *args, signature=None, time_to_wait: float = 1.0, **kwargs):
         if isinstance(signature, str):
