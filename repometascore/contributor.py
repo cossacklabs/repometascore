@@ -43,7 +43,10 @@ class Contributor:
     errors: List[str]
 
     # ignored domains for getting domain info method
-    __ignored_domains: Tuple = ('about.me', 'linkedin.com', 'twitter.com', 'github.com', 'github.io', 'facebook.com')
+    __ignored_domains: Tuple = (
+        'about.me', 'linkedin.com', 'twitter.com', 'x.com', 'github.com', 'github.io', 'facebook.com'
+    )
+    TWITTER_HOSTS: Tuple = ('twitter.com', 'mobile.twitter.com', 'x.com')
 
     def __init__(self, input_dict=None):
         self.login = str()
@@ -141,6 +144,14 @@ class Contributor:
 
         return
 
+    # "https://x.com/user", "twitter.com/@user", old "https://twitter.com/#!/user" -> "user"
+    @staticmethod
+    def twitter_username_from_url(url: str) -> str:
+        parsed = urlparse(url if '://' in url else '//' + url)
+        # "#!" starts the URL fragment, so the username of old links is there
+        parts = [part for part in (parsed.path + '/' + parsed.fragment).split('/') if part not in ('', '!', '#!')]
+        return parts[0].lstrip('@') if parts else ''
+
     async def fill_with_info(self, repo_author, repo_name, request_manager: RequestManager):
         if not (isinstance(self.url, str) and self.url):
             return self
@@ -150,22 +161,12 @@ class Contributor:
         except Exception as exception:
             self.add_error('profile', exception)
         blog_domain: str = request_manager.domain_info.get_domain(self.blog)
-        # we are looking for twitter URLs with  `#!`
-        # There was at least one GitHub account with "twitter.com/#!/nrg8000" (for example)
-        # In fact those "#!" may be an unlimited number,
-        # that's why we need to clean those subpaths in the path before the account name
-        # https://twitter/#!/username -> /#!/#!/username/ -> #!/#!/username -> username
-        if blog_domain == "twitter.com":
-            try:
-                index = 0
-                twitter_username = ""
-                while index == 0 or twitter_username == "#!":
-                    twitter_username = str(urlparse(self.blog).path).strip('/').split('/')[index]
-                    index += 1
+        # a Twitter profile given as the blog: take the username from it
+        if blog_domain in self.TWITTER_HOSTS:
+            twitter_username = self.twitter_username_from_url(self.blog)
+            if twitter_username:
                 self.twitter_username.add(twitter_username)
                 self.blog = ""
-            except IndexError:
-                pass
         sources = {
             'commits': self.fill_with_commits_info(repo_author, repo_name, request_manager.github_api),
             'organizations': self.fill_with_companies_info(request_manager.github_api),
@@ -255,9 +256,10 @@ class Contributor:
         if not (isinstance(self.blog, str) and self.blog):
             return
         blog_domain = domain_info.get_domain(self.blog)
-        # "linkedin.com" in "many.sub.domains.linkedin.com"
-        # but not "linkedin.com" in "linkedin.com.fishingservice.com"
-        if blog_domain.endswith(self.__ignored_domains):
+        # "linkedin.com" matches "linkedin.com" and "many.sub.domains.linkedin.com",
+        # but not "linkedin.com.fishingservice.com" or "notlinkedin.com"
+        if blog_domain in self.__ignored_domains or \
+                blog_domain.endswith(tuple('.' + domain for domain in self.__ignored_domains)):
             return
         blog_url_location_info = await domain_info.get_domain_info(self.blog)
         self.location.update(blog_url_location_info['location'])

@@ -23,15 +23,16 @@ def mock_repo(m, users, failing=()):
     for url in failing:
         m.get(url, status=500, repeat=True)
     m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
-    m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'),
+    # (?i): GitHub paths are case-insensitive, the scanned URL may use another case
+    m.get(re.compile(rf'(?i){API}/repos/{REPO}/contributors\b.*'),
           payload=[{**user(login), 'contributions': 10} for login in users], repeat=True)
-    m.get(f'{API}/repos/{REPO}/stats/contributors', payload=[
+    m.get(re.compile(rf'(?i){API}/repos/{REPO}/stats/contributors$'), payload=[
         {'author': user(login), 'weeks': [{'w': 0, 'a': 100, 'd': 10, 'c': 10}]} for login in users
     ], repeat=True)
     for login, profile in users.items():
         m.get(f'{API}/users/{login}', payload=user(login, **profile), repeat=True)
         m.get(re.compile(rf'{API}/users/{login}/orgs\b.*'), payload=[], repeat=True)
-        m.get(re.compile(rf'{API}/repos/{REPO}/commits\?.*author={login}\b.*'),
+        m.get(re.compile(rf'(?i){API}/repos/{REPO}/commits\?.*author={login}\b.*'),
               payload=[{'commit': {'author': {'name': login, 'email': f'{login}@example.org'}}}], repeat=True)
 
 
@@ -187,3 +188,11 @@ async def test_repository_blocked_for_legal_reasons_fails_scan(scanner):
         [(ok, result)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert ok is False
     assert result.error.startswith('PageNotFound: Unavailable for legal reasons')
+
+
+async def test_risky_owner_is_found_whatever_the_url_case(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'acme': {'location': 'Moscow, Russia'}, 'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos(['https://github.com/ACME/widget'])
+    assert ok is True
+    assert repo.risky_author is not None and repo.risky_author.login == 'acme'

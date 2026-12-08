@@ -153,7 +153,8 @@ class Repo:
             self.risky_delta += contributor.delta
             self.risky_contributors_count += 1
             self.risky_contributors_list.append(contributor)
-            if contributor.login == self.repo_author:
+            # GitHub logins are case-insensitive, the URL may be typed in any case
+            if contributor.login.lower() == self.repo_author.lower():
                 self.risky_author = contributor
         return
 
