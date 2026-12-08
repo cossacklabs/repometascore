@@ -7,7 +7,7 @@ name = "repometascore"
 version = "0.3.1"
 description = "Use RepoMetaScore (repository metadata scoring) to find risky projects in your dependency chain."
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.10"
 license = { text = "Apache Software License" }
 authors = [
   { name = "Cossack Labs", email = "dev@cossacklabs.com" }
@@ -16,9 +16,15 @@ urls = { Homepage = "https://github.com/cossacklabs/repometascore", Bug_Tracker 
 dependencies = [
   "aiohttp~=3.11.14",
   "python-whois~=0.9.5",
-  "aiodns~=3.2.0"
+  "aiodns~=3.2.0",
+  # aiodns 3.x calls pycares query() with the pre-5.0 signature
+  "pycares>=4,<5"
 ]
 classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "License :: OSI Approved :: Apache Software License",
   "Operating System :: OS Independent"
