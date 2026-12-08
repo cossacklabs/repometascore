@@ -126,6 +126,7 @@ class RepoMetaScore:
         self.print(f"Starting to scan '{repo_scan.repo_author}/{repo_scan.repo_name}' repository")
         await repo_scan.get_contributors_list(self.request_manager)
         await self.__check_and_fill_repo_contributor_wrap(repo_scan)
+        await self.__check_owner(repo_scan)
         repo_scan.update_risky_list()
         self.print(f"End of scanning '{repo_scan.repo_author}/{repo_scan.repo_name}' repository")
         return True, repo_scan
@@ -159,6 +160,21 @@ class RepoMetaScore:
             tasks.append(asyncio.ensure_future(self.__check_and_fill_contributor(repo_scan, contributor)))
         contributors = list(await asyncio.gather(*tasks))
         return contributors
+
+    # The owner (a user or an organization) decides what gets merged and released, but
+    # an organization never shows up as a contributor. When the owner is not among the
+    # contributors, its profile alone is run through the same rules.
+    async def __check_owner(self, repo_scan: Repo):
+        owner = repo_scan.repo_author
+        if any(c.login.lower() == owner.lower() for c in repo_scan.contributors_list):
+            return
+        profile = Contributor({'login': owner, 'url': f"https://api.github.com/users/{owner}"})
+        try:
+            await profile.fill_with_profile_info(self.request_manager.github_api)
+        except Exception as exception:
+            repo_scan.add_error('owner', exception)
+            return
+        repo_scan.owner_profile = await self.__check_contributor(profile)
 
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):
         try:

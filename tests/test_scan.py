@@ -35,6 +35,9 @@ def mock_repo(m, users, failing=()):
         m.get(re.compile(rf'{API}/users/{login}/orgs\b.*'), payload=[], repeat=True)
         m.get(re.compile(rf'(?i){API}/repos/{REPO}/commits\?.*author={login}\b.*'),
               payload=[{'commit': {'author': {'name': login, 'email': f'{login}@example.org'}}}], repeat=True)
+    # the owner is looked up when it is not a contributor; a clean organization by default
+    owner = REPO.split('/')[0]
+    m.get(f'{API}/users/{owner}', payload={**user(owner), 'type': 'Organization'}, repeat=True)
 
 
 @pytest.fixture
@@ -141,6 +144,7 @@ async def test_empty_repository_scans_to_zero(scanner):
         m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
         m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'), status=204, repeat=True)
         m.get(f'{API}/repos/{REPO}/stats/contributors', status=204, repeat=True)
+        m.get(f'{API}/users/acme', payload=user('acme'), repeat=True)
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert ok is True
     assert repo.contributors_count == 0 and repo.get_errors() == []
@@ -234,7 +238,7 @@ async def test_output_explains_the_score(scanner):
     out = repo.get_verbose_output(verbose_level=1, output_type='json')
     assert out['score_breakdown'] == {
         'components': {'commits_ratio': 0.5, 'delta_ratio': 0.5, 'contributors_ratio': 0.5},
-        'mean': 0.5, 'owner_multiplier': 1.0,
+        'mean': 0.5, 'owner_multiplier': 1.0, 'owner_min_score': 0,
     }
     assert out['rules_summary'] == {'location.strong': 1}
     human = repo.get_verbose_output(verbose_level=1, output_type='human')
@@ -256,3 +260,85 @@ async def test_output_can_leave_out_personal_data(scanner):
         assert 'location.strong' in dumped and 'bob' in dumped
     human = repo.get_verbose_output(verbose_level=2, output_type='human', include_pii=False)
     assert 'Moscow' not in human and "Rule: 'moscow'." in human
+
+
+async def test_bots_are_not_scanned_or_counted(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'bob': {'location': 'Moscow, Russia'}, 'dependabot[bot]': {}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True
+    assert [c.login for c in repo.contributors_list] == ['bob']
+    assert repo.contributors_count == 1 and repo.commits == 10
+    assert repo.excluded_bots == ['dependabot[bot]']
+    assert repo.get_verbose_output(verbose_level=0, output_type='json')['risky_score'] == 100.0
+
+
+def test_bot_detection():
+    from repometascore.risky_repo import Repo
+    assert Repo.is_bot({'login': 'ci-helper', 'type': 'Bot'})
+    assert Repo.is_bot({'login': 'Renovate[bot]', 'type': 'User'})
+    assert not Repo.is_bot({'login': 'robot', 'type': 'User'})
+
+
+def test_recency_weight_halves_every_half_life():
+    from repometascore.risky_repo import Repo
+    week = Repo.SECONDS_PER_WEEK
+    repo = Repo('a', 'b', {'recency_half_life_weeks': 52})
+    assert repo.week_weight(1000 * week, now=1000 * week) == 1
+    assert repo.week_weight(1000 * week - 52 * week, now=1000 * week) == 0.5
+    assert repo.week_weight(1000 * week - 104 * week, now=1000 * week) == 0.25
+    assert Repo('a', 'b', {}).week_weight(0, now=1000 * week) == 1
+
+
+async def test_recency_moves_score_to_recent_contributors(config_file, default_config):
+    import time
+    now = int(time.time())
+    old, recent = now - 260 * 7 * 24 * 3600, now - 7 * 24 * 3600
+    rms = RepoMetaScore(config=config_file({**default_config, 'git_tokens': ['test'], 'recency_half_life_weeks': 52}))
+    try:
+        with aioresponses() as m:
+            # bob (risky) wrote everything five years ago, alice works on it now
+            m.get(re.compile(rf'(?i){API}/repos/{REPO}/stats/contributors$'), payload=[
+                {'author': user('alice'), 'weeks': [{'w': recent, 'a': 10, 'd': 0, 'c': 1}]},
+                {'author': user('bob'), 'weeks': [{'w': old, 'a': 100, 'd': 0, 'c': 10}]},
+            ])
+            mock_repo(m, {'alice': {'location': 'Berlin'}, 'bob': {'location': 'Moscow, Russia'}})
+            [(ok, repo)] = await rms.scan_repos([f'https://github.com/{REPO}'])
+    finally:
+        await rms.close()
+    alice, bob = sorted(repo.contributors_list, key=lambda c: c.login)
+    assert bob.commits < alice.commits
+    assert repo.get_score_breakdown()['components']['commits_ratio'] < 0.5
+
+
+async def test_owner_organization_is_checked_by_the_rules(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/users/acme', payload={**user('acme'), 'type': 'Organization', 'location': 'Moscow'})
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True and repo.get_errors() == []
+    assert repo.owner_profile.login == 'acme' and repo.risky_author is repo.owner_profile
+    owner = repo.get_verbose_output(verbose_level=1, output_type='json')['owner_profile']
+    assert owner['login'] == 'acme' and owner['triggered_rules'][0]['rule_id'] == 'location.strong'
+    assert owner['location'] == ['Moscow']
+    hidden = repo.get_verbose_output(verbose_level=1, output_type='json', include_pii=False)['owner_profile']
+    assert 'location' not in hidden and hidden['triggered_rules'][0]['rule_id'] == 'location.strong'
+    assert 'Warning author of repo suspicious!' in repo.get_verbose_output(verbose_level=1, output_type='human')
+
+
+async def test_owner_that_is_a_contributor_is_not_fetched_twice(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'acme': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert repo.owner_profile is None
+
+
+async def test_risky_owner_sets_a_minimum_score(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/users/acme', payload={**user('acme'), 'type': 'Organization', 'location': 'Moscow'})
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    out = repo.get_verbose_output(verbose_level=1, output_type='json')
+    assert out['risky_score'] == 80.0 and out['verbal_score'] == 'High'
+    assert out['score_breakdown']['owner_min_score'] == 0.8
+    assert 'risky owner minimum 0.8' in repo.get_verbose_output(verbose_level=1, output_type='human')

@@ -1,5 +1,6 @@
 import json
 import statistics
+import time
 from typing import List, Dict, Tuple
 
 from .contributor import Contributor
@@ -42,6 +43,17 @@ class Repo:
     # GitHub did not return commit statistics: additions/deletions are unknown,
     # so the score uses only commit and contributor counts
     stats_unavailable: bool
+    # logins of bot accounts (dependabot[bot], ...): not scanned and not counted
+    excluded_bots: List[str]
+    # with a half-life, commits and delta lose half their weight every that many weeks,
+    # so who works on the code now matters more than who wrote it years ago; 0 turns it off
+    recency_half_life_weeks: float
+    # profile of the owner checked by the rules when the owner is not a contributor
+    # (always the case for organizations); None otherwise
+    owner_profile: Contributor
+    # a risky owner controls what is merged and released, however little code it wrote:
+    # the score is at least this much then (0.8 is "High"); 0 turns the floor off
+    risky_owner_min_score: float
 
     # Provide
     def __init__(self, repo_author, repo_name, config: Dict = None):
@@ -63,10 +75,24 @@ class Repo:
         self.risk_boundary_value = float()
         self.errors = []
         self.stats_unavailable = False
+        self.excluded_bots = []
+        self.owner_profile = None
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
+        self.recency_half_life_weeks = config.get('recency_half_life_weeks', 0)
+        self.risky_owner_min_score = config.get('risky_owner_min_score', 0.8)
         return
+
+    SECONDS_PER_WEEK = 7 * 24 * 3600
+
+    # weight of a week of commit statistics; `week_start` is GitHub's weeks[].w (unix time)
+    def week_weight(self, week_start: int, now: float = None) -> float:
+        if not self.recency_half_life_weeks:
+            return 1
+        now = time.time() if now is None else now
+        age_weeks = max(now - week_start, 0) / self.SECONDS_PER_WEEK
+        return 0.5 ** (age_weeks / self.recency_half_life_weeks)
 
     def add_contributor(self, contributor: Contributor):
         if not isinstance(contributor, Contributor):
@@ -82,6 +108,18 @@ class Repo:
     def add_contributors(self, contributors_list: List[Contributor]):
         for contributor in contributors_list:
             self.add_contributor(contributor)
+
+    # Bots have no location or employer; counted as contributors they only dilute the ratios.
+    @staticmethod
+    def is_bot(account: Dict) -> bool:
+        return account.get('type') == 'Bot' or str(account.get('login', '')).lower().endswith('[bot]')
+
+    def __exclude_bot(self, account: Dict) -> bool:
+        if not self.is_bot(account):
+            return False
+        if account['login'] not in self.excluded_bots:
+            self.excluded_bots.append(account['login'])
+        return True
 
     async def get_contributors_list(self, request_manager: RequestManager) -> List[Contributor]:
         contributors_info = []
@@ -99,6 +137,8 @@ class Repo:
             self.add_error('contributors', exception)
             contributors_json = []
         for contributor in contributors_json:
+            if self.__exclude_bot(contributor):
+                continue
             contributor_obj = Contributor(contributor)
             contributors_info.append(contributor_obj)
             if contributor['type'] != "Anonymous":
@@ -115,7 +155,7 @@ class Repo:
             contributors_json = []
         for contributor in contributors_json:
             # commits whose email is not linked to a GitHub account have no author
-            if not contributor.get('author'):
+            if not contributor.get('author') or self.__exclude_bot(contributor['author']):
                 continue
             if contributors_per_login.get(contributor['author']['login']):
                 contributor_obj = contributors_per_login.get(contributor['author']['login'])
@@ -125,10 +165,12 @@ class Repo:
                 contributor_obj = Contributor(contributor['author'])
                 contributors_per_login[contributor_obj.login] = contributor_obj
                 contributors_info.append(contributor_obj)
+            now = time.time()
             for week in contributor['weeks']:
-                contributor_obj.commits += week['c']
-                contributor_obj.additions += week['a']
-                contributor_obj.deletions += week['d']
+                weight = self.week_weight(week.get('w', 0), now)
+                contributor_obj.commits += week['c'] * weight
+                contributor_obj.additions += week['a'] * weight
+                contributor_obj.deletions += week['d'] * weight
             contributor_obj.delta = contributor_obj.additions + contributor_obj.deletions
 
         self.add_contributors(contributors_info)
@@ -156,7 +198,17 @@ class Repo:
             # GitHub logins are case-insensitive, the URL may be typed in any case
             if contributor.login.lower() == self.repo_author.lower():
                 self.risky_author = contributor
+        if self.owner_profile and self.owner_profile.risk_rating >= self.risk_boundary_value:
+            self.risky_author = self.owner_profile
         return
+
+    # owner check result for the JSON output; without personal data when include_pii is off
+    def get_owner_json(self, include_pii: bool = True) -> Dict:
+        if not self.owner_profile:
+            return None
+        owner = self.owner_profile.get_json(include_pii=include_pii)
+        return {key: owner[key] for key in owner
+                if key not in ('commits', 'additions', 'deletions', 'delta', 'errors')}
 
     # include_pii=False leaves out names, emails, locations, bios and the matched values,
     # e.g. for a report that is shared further
@@ -167,7 +219,7 @@ class Repo:
             if verbose_level == 0:
                 return self.__get_very_short_json()
             elif verbose_level == 1:
-                return self.__get_short_json()
+                return self.__get_short_json(include_pii)
             elif verbose_level == 2:
                 return self.__get_risky_json(include_pii)
             elif verbose_level >= 3:
@@ -226,6 +278,7 @@ class Repo:
             'components': components,
             'mean': round(statistics.mean(components.values()), 4) if components else 0,
             'owner_multiplier': 1.5 if self.risky_author else 1.0,
+            'owner_min_score': self.risky_owner_min_score if self.risky_author else 0,
         }
 
     def get_rules_summary(self) -> Dict[str, int]:
@@ -254,7 +307,7 @@ class Repo:
         # This operation can bring us to 100+ percentage
         # Thus we need to get minimum of our score and 100 percents
         if self.risky_author:
-            risky_score *= 1.5
+            risky_score = max(risky_score * 1.5, self.risky_owner_min_score)
 
         risky_score *= 100
         risky_score = round(risky_score, 2)
@@ -299,7 +352,11 @@ class Repo:
         result.append(f"{self.risky_contributors_count}/{self.contributors_count} contributors are risky")
         breakdown = self.get_score_breakdown()
         parts = ', '.join(f"{name} {value}" for name, value in breakdown['components'].items())
-        result.append(f"Score = mean({parts}) x owner {breakdown['owner_multiplier']}")
+        formula = f"Score = mean({parts}) x owner {breakdown['owner_multiplier']}"
+        if breakdown['owner_min_score']:
+            formula = f"Score = max(mean({parts}) x owner {breakdown['owner_multiplier']}, " \
+                      f"risky owner minimum {breakdown['owner_min_score']})"
+        result.append(formula)
         rules = self.get_rules_summary()
         if rules:
             result.append("Rules behind risky contributors: " +
@@ -334,7 +391,7 @@ class Repo:
         }
         return result
 
-    def __get_short_json(self) -> Dict:
+    def __get_short_json(self, include_pii: bool = True) -> Dict:
         risky_score, verbal_score = self.__get_score()
         result = self.__dict__.copy()
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
@@ -346,6 +403,7 @@ class Repo:
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
+        result['owner_profile'] = self.get_owner_json(include_pii)
 
         return result
 
@@ -360,6 +418,7 @@ class Repo:
         result['rules_summary'] = self.get_rules_summary()
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
+        result['owner_profile'] = self.get_owner_json(include_pii)
 
         risky_contributors_list = []
         for contributor in self.risky_contributors_list:
@@ -379,6 +438,7 @@ class Repo:
         result['rules_summary'] = self.get_rules_summary()
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
+        result['owner_profile'] = self.get_owner_json(include_pii)
 
         contributors_list = []
         for contributor in self.contributors_list:
