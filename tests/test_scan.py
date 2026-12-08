@@ -30,7 +30,7 @@ def mock_repo(m, users, failing=()):
     ], repeat=True)
     for login, profile in users.items():
         m.get(f'{API}/users/{login}', payload=user(login, **profile), repeat=True)
-        m.get(f'{API}/users/{login}/orgs', payload=[], repeat=True)
+        m.get(re.compile(rf'{API}/users/{login}/orgs\b.*'), payload=[], repeat=True)
         m.get(re.compile(rf'{API}/repos/{REPO}/commits\?.*author={login}\b.*'),
               payload=[{'commit': {'author': {'name': login, 'email': f'{login}@example.org'}}}], repeat=True)
 
@@ -50,6 +50,7 @@ async def test_scan_flags_only_risky_contributor(scanner):
     assert repo.contributors_count == 2
     assert [c.login for c in repo.risky_contributors_list] == ['bob']
     assert repo.risky_commits == 10 and repo.commits == 20
+    assert repo.get_errors() == []
     json_out = repo.get_verbose_output(verbose_level=0, output_type='json')
     assert json_out['risky_score'] == 50.0
 
@@ -63,7 +64,7 @@ async def test_scan_with_only_clean_contributors_scores_zero(scanner):
 
 async def test_failing_source_keeps_other_data(scanner):
     with aioresponses() as m:
-        mock_repo(m, {'bob': {'location': 'Moscow, Russia'}}, failing=[f'{API}/users/bob/orgs'])
+        mock_repo(m, {'bob': {'location': 'Moscow, Russia'}}, failing=[re.compile(rf'{API}/users/bob/orgs\b.*')])
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     [bob] = repo.contributors_list
     assert bob in repo.risky_contributors_list  # profile data was still scored
@@ -112,3 +113,18 @@ async def test_cli_exits_non_zero_when_a_repo_fails(config_file, default_config,
     import json
     out = json.loads(capsys.readouterr().out)
     assert [r['repository'] for r in out] == ['https://github.com/acme/missing', f'https://github.com/{REPO}']
+
+
+async def test_user_orgs_are_paginated_and_missing_orgs_skipped(scanner):
+    orgs = [{'url': f'{API}/orgs/o{i}'} for i in range(101)]
+    with aioresponses() as m:
+        m.get(re.compile(rf'{API}/users/bob/orgs\?.*page=1\b.*'), payload=orgs[:100])
+        m.get(re.compile(rf'{API}/users/bob/orgs\?.*page=2\b.*'), payload=orgs[100:])
+        m.get(f'{API}/orgs/o0', status=404, payload={'message': 'Not Found'})
+        m.get(f'{API}/orgs/o100', payload={'location': 'Moscow, Russia'})
+        m.get(re.compile(rf'{API}/orgs/o\d+'), payload={}, repeat=True)
+        mock_repo(m, {'bob': {}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    [bob] = repo.contributors_list
+    assert bob.errors == []
+    assert 'Moscow, Russia' in bob.location  # location of the org on page 2

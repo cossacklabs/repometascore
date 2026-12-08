@@ -314,11 +314,21 @@ class GithubAPI(AbstractAPI):
     # expected data
     # https://docs.github.com/en/rest/orgs/orgs#list-organizations-for-a-user
     async def get_user_companies_info(self, user_url) -> List[Dict]:
-        companies_resp = await self.request(
-            method=HTTP_METHOD.GET,
-            url=user_url + "/orgs",
-        )
-        companies = await companies_resp.json()
+        # GitHub returns 30 organizations per page by default
+        per_page = 100
+        page_num = 1
+        companies = []
+        while True:
+            companies_resp = await self.request(
+                method=HTTP_METHOD.GET,
+                url=user_url + "/orgs",
+                params={'per_page': per_page, 'page': page_num},
+            )
+            page = await companies_resp.json()
+            companies += page
+            if len(page) < per_page:
+                break
+            page_num += 1
         tasks = []
         for company in companies:
             tasks.append(self.get_company_info(company['url']))
@@ -329,27 +339,19 @@ class GithubAPI(AbstractAPI):
     # expected data
     # https://docs.github.com/en/rest/orgs/orgs#get-an-organization
     async def get_company_info(self, company_url) -> Dict:
-        try:
-            # set timeout to ALLOWED_TIME_TO_WAIT + 120
-            # as because if there is token expiration - we need to await some time
-            # before getting a new response after token reset
-            # by default we are waiting 200 minutes, as it is a little bit
-            # of overkill, and can be considered as infinity by that time
-            # should be set to much lower value in future updates
-            is_result_present, cached_result = await self._cache.get_and_await(
-                company_url, create_new_awaitable=True, timeout=self.allowed_time_to_wait
-            )
-        except asyncio.TimeoutError:
-            is_result_present = False
-        if is_result_present:
-            return cached_result
-        company_resp = await self.request(
-            method=HTTP_METHOD.GET,
-            url=company_url,
-        )
-        company_info = await company_resp.json()
-        await self._cache.set(company_url, company_info)
-        return company_info
+        async def fetch():
+            try:
+                company_resp = await self.request(
+                    method=HTTP_METHOD.GET,
+                    url=company_url,
+                )
+            except PageNotFound:
+                # deleted or renamed organization: nothing to collect
+                return {}
+            return await company_resp.json()
+        # wait up to ALLOWED_TIME_TO_WAIT: the request filling the entry may itself be
+        # waiting for a token reset; failures are passed to waiters right away
+        return await self.cached_call(company_url, fetch, timeout=self.allowed_time_to_wait)
 
     async def get_random_token(self) -> str:
         remaining_tokens = []
