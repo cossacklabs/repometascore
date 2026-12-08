@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
 from .domains import domain_matches, email_domain, find_links, normalize_domain, url_host
+from .git_history import constant_utc_plus_3, load_history
 from .infrastructure import own_domains
 from .sanctions import Sanctions
 from .language import is_russian, russian_share
@@ -94,7 +95,8 @@ class RepoMetaScore:
     config: Dict
 
     def __init__(self, config, git_tokens=None, verbose: int = 0, twitter_enabled: bool = None,
-                 http_cache_path: str = None, social_lookups: bool = None, infra_lookups: bool = None):
+                 http_cache_path: str = None, social_lookups: bool = None, infra_lookups: bool = None,
+                 clone_history: bool = None):
         self.__load_config(config)
         if isinstance(git_tokens, List):
             self.config['git_tokens'] = git_tokens
@@ -106,6 +108,8 @@ class RepoMetaScore:
             self.config['social_lookups'] = social_lookups
         if infra_lookups is not None:
             self.config['infra_lookups'] = infra_lookups
+        if clone_history is not None:
+            self.config['clone_history'] = clone_history
         self.request_manager = RequestManager(self.config, verbose=verbose)
         # offline snapshot; an empty "sanctions_snapshot" turns the check off
         snapshot = self.config.get('sanctions_snapshot')
@@ -136,6 +140,9 @@ class RepoMetaScore:
         self.repo_list.append(repo_scan)
 
         self.print(f"Starting to scan '{repo_scan.repo_author}/{repo_scan.repo_name}' repository")
+        if self.config.get('clone_history'):
+            # runs while the contributors are fetched
+            repo_scan.history = asyncio.ensure_future(load_history(repo_author, repo_name))
         await repo_scan.get_contributors_list(self.request_manager)
         await self.__check_and_fill_repo_contributor_wrap(repo_scan)
         await self.__check_owner(repo_scan)
@@ -194,6 +201,19 @@ class RepoMetaScore:
             return
         repo_scan.owner_profile = await self.__check_contributor(profile)
 
+    # Offsets of all the contributor's commits, matched by the emails seen in the API data.
+    async def __attach_history(self, repo_scan: Repo, contributor: Contributor):
+        if not repo_scan.history:
+            return
+        try:
+            history = await asyncio.shield(repo_scan.history)
+        except Exception as exception:
+            if not any(error.startswith('history:') for error in repo_scan.errors):
+                repo_scan.add_error('history', exception)
+            return
+        for email in contributor.emails:
+            contributor.commit_offsets.extend(history.get(email.strip().lower(), []))
+
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):
         try:
             contributor = await contributor.fill_with_info(
@@ -202,12 +222,8 @@ class RepoMetaScore:
         except Exception as exception:
             # keep scanning the other contributors; rules still run on the partial data
             contributor.add_error('contributor', exception)
+        await self.__attach_history(repo_scan, contributor)
         contributor = await self.__check_contributor(contributor)
-        if contributor.risk_rating <= repo_scan.risk_boundary_value + 3:
-            # TODO additional info from github repo
-            # clone GitHub repo and check commit timezones
-            # self.checkTimezones(cloned_repo_path, contributor.emails)
-            pass
         return contributor
 
     # Links to platforms listed in a 'social' field are collected from the blog and bio.
@@ -237,6 +253,21 @@ class RepoMetaScore:
             contributor.add_error('infrastructure', exception)
             return
         contributor.infrastructure = dict(zip(domains, results))
+
+    # 'msk' names the pattern: most winter commits at +03:00 (see git_history)
+    @staticmethod
+    def __check_timezone(contributor: Contributor, field: Dict) -> List[TriggeredRule]:
+        if not constant_utc_plus_3(contributor.commit_offsets):
+            return []
+        triggered = []
+        for rule in field['rules']:
+            if 'msk' in rule['triggers']:
+                rule_hit = TriggeredRule(field_name=field['name'], type_verbal=rule['type'], trigger='msk',
+                                         value=f"+03:00 in winter ({len(contributor.commit_offsets)} commits)",
+                                         risk_value=rule['risk_value'], rule_id=rule.get('id'))
+                rule_hit.sources = ['history']
+                triggered.append(rule_hit)
+        return triggered
 
     # MX and NS hosts are matched as domains, ASN countries as country codes
     @staticmethod
@@ -317,6 +348,8 @@ class RepoMetaScore:
                 await self.__check_contributor_bio(contributor, field, RULES_CHECK_MODE.SUB_STR)
             elif field['name'].lower() == 'russian_text':
                 contributor.add_triggered_rules(self.__check_russian_text(contributor, field))
+            elif field['name'].lower() == 'timezone':
+                contributor.add_triggered_rules(self.__check_timezone(contributor, field))
             elif field['name'].lower() == 'infrastructure':
                 contributor.add_triggered_rules(self.__check_infrastructure(contributor, field))
             elif field['name'].lower() == 'social':

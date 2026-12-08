@@ -77,6 +77,8 @@ class Repo:
         self.stats_unavailable = False
         self.excluded_bots = []
         self.owner_profile = None
+        # task loading the commit history from a clone, with clone_history
+        self.history = None
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
@@ -429,6 +431,7 @@ class Repo:
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
+        result.pop('history', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         return result
@@ -447,6 +450,7 @@ class Repo:
         result['sanctions'] = self.get_category_summary('sanctions')
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
+        result.pop('history', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         risky_contributors_list = []
@@ -470,6 +474,7 @@ class Repo:
         result['sanctions'] = self.get_category_summary('sanctions')
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
+        result.pop('history', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         contributors_list = []

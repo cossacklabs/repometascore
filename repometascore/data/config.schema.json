@@ -12,6 +12,7 @@
     "git_tokens": {"type": "array", "items": {"type": "string"}},
     "twitter_enabled": {"type": "boolean"},
     "sanctions_snapshot": {"type": "string", "description": "path to a sanctions snapshot; empty turns the check off"},
+    "clone_history": {"type": "boolean"},
     "social_lookups": {"type": "boolean"},
     "graphql_batch": {"type": "boolean"},
     "http_cache_path": {"type": "string"},
@@ -27,7 +28,7 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio", "russian_text", "social", "infrastructure"]
+            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio", "russian_text", "social", "infrastructure", "timezone"]
           },
           "category": {
             "enum": ["risk", "social", "infra"],

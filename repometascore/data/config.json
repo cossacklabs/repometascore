@@ -3204,6 +3204,19 @@
           "risk_value": 0.5
         }
       ]
+    },
+    {
+      "name": "timezone",
+      "rules": [
+        {
+          "id": "timezone.weak",
+          "triggers": [
+            "msk"
+          ],
+          "type": "Weak",
+          "risk_value": 0.1
+        }
+      ]
     }
   ]
 }
