@@ -270,3 +270,12 @@ async def test_generic_words_in_company_names_need_a_second_signal(score, profil
 async def test_ambiguous_word_inside_a_strong_company_name_is_not_reported(score):
     c = await score(company='Major Group')
     assert [(r.rule_id, r.trigger) for r in c.triggered_rules] == [('company.strong', 'major group')]
+
+
+@pytest.mark.parametrize('company', ['Ozon Tech', '@ozon-tech', 'ozon.ru'])
+async def test_ozon_with_its_qualifier_is_strong(score, company):
+    assert (await score(company=company)).risk_rating >= 1.0
+
+
+async def test_ozone_is_not_ozon(score):
+    assert (await score(company='Ozone Networks')).risk_rating == 0
