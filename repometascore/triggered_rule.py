@@ -7,9 +7,12 @@ class TriggeredRule:
     trigger: str
     value: str
     risk_value: float
+    # stable id of the config rule, e.g. "location.strong"; None for configs without ids
+    rule_id: str
     description: str
 
-    def __init__(self, field_name, type_verbal, trigger, value, risk_value):
+    def __init__(self, field_name, type_verbal, trigger, value, risk_value, rule_id=None):
+        self.rule_id = rule_id
         self.field_name = field_name
         self.type_verbal = type_verbal
         self.trigger = trigger

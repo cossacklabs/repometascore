@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repometascore configuration",
+  "type": "object",
+  "required": ["fields"],
+  "properties": {
+    "risk_boundary_value": {"type": "number", "minimum": 0},
+    "git_tokens": {"type": "array", "items": {"type": "string"}},
+    "twitter_enabled": {"type": "boolean"},
+    "request_max_retries": {"type": "integer", "minimum": 0},
+    "request_min_await": {"type": "number", "minimum": 0},
+    "request_max_await": {"type": "number", "minimum": 0},
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "rules"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "enum": ["location", "emails", "login", "twitter_username", "blog", "names", "company", "bio"]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "type", "risk_value", "triggers"],
+              "additionalProperties": false,
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z_]+\\.[a-z_]+$"},
+                "type": {"type": "string"},
+                "risk_value": {"type": "number"},
+                "triggers": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {"type": "string", "minLength": 1}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
