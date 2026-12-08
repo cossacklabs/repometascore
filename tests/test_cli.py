@@ -1,5 +1,7 @@
 """Token, config and output handling of the command line entry point."""
 import json
+import os
+import stat
 import sys
 
 import pytest
@@ -107,3 +109,10 @@ async def test_verbose_json_output_keeps_stdout_valid_json(monkeypatch, capsys, 
     out, err = capsys.readouterr()
     assert json.loads(out)[0]['repository'] == 'https://github.com/acme/widget'
     assert 'Processing output' in err
+
+
+def test_new_output_file_is_owner_only(tmp_path):
+    path = tmp_path / 'report.json'
+    cli.write_private(str(path), 'x')
+    assert path.read_text() == 'x'
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600

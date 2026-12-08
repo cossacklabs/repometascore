@@ -158,7 +158,9 @@ class Repo:
                 self.risky_author = contributor
         return
 
-    def get_verbose_output(self, verbose_level: int = 0, output_type: str = "human"):
+    # include_pii=False leaves out names, emails, locations, bios and the matched values,
+    # e.g. for a report that is shared further
+    def get_verbose_output(self, verbose_level: int = 0, output_type: str = "human", include_pii: bool = True):
         if not(isinstance(verbose_level, int) and isinstance(output_type, str)):
             raise Exception("Wrong parameter types!")
         if output_type.lower() == "json":
@@ -167,16 +169,16 @@ class Repo:
             elif verbose_level == 1:
                 return self.__get_short_json()
             elif verbose_level == 2:
-                return self.__get_risky_json()
+                return self.__get_risky_json(include_pii)
             elif verbose_level >= 3:
-                return self.get_json()
+                return self.get_json(include_pii)
         elif output_type.lower() == "human":
             if verbose_level == 0:
                 return self.__get_very_short_report()
             elif verbose_level == 1:
                 return self.__get_short_report()
             elif verbose_level >= 2:
-                return self.__get_full_report()
+                return self.__get_full_report(include_pii)
 
     def add_error(self, source: str, exception: Exception):
         message = str(exception).strip().splitlines()[0] if str(exception).strip() else ''
@@ -209,6 +211,29 @@ class Repo:
         if self.contributors_count <= 0:
             return 0
         return self.risky_contributors_count / self.contributors_count
+
+    # How the score was computed: the ratios that went into the mean, the owner multiplier,
+    # and for every rule id how many risky contributors it fired for.
+    def get_score_breakdown(self) -> Dict:
+        components = {}
+        if self.commits > 0:
+            components['commits_ratio'] = round(self.__get_commits_ratio(), 4)
+        if self.delta > 0:
+            components['delta_ratio'] = round(self.__get_delta_ratio(), 4)
+        if self.contributors_count > 0:
+            components['contributors_ratio'] = round(self.__get_contributors_ratio(), 4)
+        return {
+            'components': components,
+            'mean': round(statistics.mean(components.values()), 4) if components else 0,
+            'owner_multiplier': 1.5 if self.risky_author else 1.0,
+        }
+
+    def get_rules_summary(self) -> Dict[str, int]:
+        summary = {}
+        for contributor in self.risky_contributors_list:
+            for rule_id in sorted({str(rule.rule_id) for rule in contributor.triggered_rules}):
+                summary[rule_id] = summary.get(rule_id, 0) + 1
+        return dict(sorted(summary.items(), key=lambda item: (-item[1], item[0])))
 
     def __get_score(self) -> Tuple[float, str]:
         risky_score: float
@@ -272,20 +297,27 @@ class Repo:
         if self.risky_author:
             result.append("Warning author of repo suspicious!")
         result.append(f"{self.risky_contributors_count}/{self.contributors_count} contributors are risky")
+        breakdown = self.get_score_breakdown()
+        parts = ', '.join(f"{name} {value}" for name, value in breakdown['components'].items())
+        result.append(f"Score = mean({parts}) x owner {breakdown['owner_multiplier']}")
+        rules = self.get_rules_summary()
+        if rules:
+            result.append("Rules behind risky contributors: " +
+                          ', '.join(f"{rule_id} ({count})" for rule_id, count in rules.items()))
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
         result.extend(self.__get_incomplete_warning())
         return "\n".join(result)
 
     # Print Full Human-Readable report
-    def __get_full_report(self) -> str:
+    def __get_full_report(self, include_pii: bool = True) -> str:
         separator = '=' * 40
         result = [f"Results of scanning https://github.com/{self.repo_author}/{self.repo_name}:"]
         for contributor in self.risky_contributors_list:
             result.append("That contributor triggered rules:")
             for triggeredRule in contributor.triggered_rules:
-                result.append(triggeredRule.description)
-            risky_dict = contributor.get_json()
+                result.append(triggeredRule.get_print(include_pii=include_pii))
+            risky_dict = contributor.get_json(include_pii=include_pii)
             risky_dict.pop('triggered_rules', None)
             result.append(json.dumps(risky_dict, indent=4))
             result.append(separator)
@@ -309,42 +341,48 @@ class Repo:
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
         result['errors'] = self.get_errors()
+        result['score_breakdown'] = self.get_score_breakdown()
+        result['rules_summary'] = self.get_rules_summary()
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
 
         return result
 
-    def __get_risky_json(self) -> Dict:
+    def __get_risky_json(self, include_pii: bool = True) -> Dict:
         risky_score, verbal_score = self.__get_score()
         result = self.__dict__.copy()
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
         result['errors'] = self.get_errors()
+        result['score_breakdown'] = self.get_score_breakdown()
+        result['rules_summary'] = self.get_rules_summary()
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
 
         risky_contributors_list = []
         for contributor in self.risky_contributors_list:
-            risky_contributors_list.append(contributor.get_json())
+            risky_contributors_list.append(contributor.get_json(include_pii=include_pii))
         result['risky_contributors_list'] = risky_contributors_list
 
         return result
 
-    def get_json(self) -> Dict:
+    def get_json(self, include_pii: bool = True) -> Dict:
         risky_score, verbal_score = self.__get_score()
         result = self.__dict__.copy()
         result['repository'] = f"https://github.com/{self.repo_author}/{self.repo_name}"
         result['risky_score'] = risky_score
         result['verbal_score'] = verbal_score
         result['errors'] = self.get_errors()
+        result['score_breakdown'] = self.get_score_breakdown()
+        result['rules_summary'] = self.get_rules_summary()
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
 
         contributors_list = []
         for contributor in self.contributors_list:
-            contributors_list.append(contributor.get_json())
+            contributors_list.append(contributor.get_json(include_pii=include_pii))
         result['contributors_list'] = contributors_list
 
         return result

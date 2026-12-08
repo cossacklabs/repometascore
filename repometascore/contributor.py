@@ -50,6 +50,10 @@ class Contributor:
     # ignored domains for getting domain info method
     TWITTER_HOSTS: Tuple = ('twitter.com', 'mobile.twitter.com', 'x.com')
 
+    # profile details left out of the output when include_pii is off;
+    # the login and profile URL stay, they are what a reviewer looks up
+    PII_FIELDS: Tuple = ('names', 'emails', 'location', 'bio', 'company', 'blog', 'twitter_username')
+
     def __init__(self, input_dict=None):
         self.login = str()
         self.url = str()
@@ -284,7 +288,7 @@ class Contributor:
             self.add_value(add_dict, source='twitter')
         return
 
-    def get_json(self) -> Dict:
+    def get_json(self, include_pii: bool = True) -> Dict:
         result = self.__dict__.copy()
 
         result['names'] = list(self.names)
@@ -296,10 +300,13 @@ class Contributor:
         result.pop('commit_messages', None)
         # shown per triggered rule as 'sources'
         result.pop('value_sources', None)
+        if not include_pii:
+            for field in self.PII_FIELDS:
+                result.pop(field, None)
 
         triggered_rules = []
         for triggeredRule in self.triggered_rules:
-            triggered_rules.append(triggeredRule.get_json())
+            triggered_rules.append(triggeredRule.get_json(include_pii=include_pii))
         result['triggered_rules'] = triggered_rules
 
         return result
