@@ -110,6 +110,7 @@ Variables that are used in the config file:
 ## Environmental Variables
 | Variable               | Type  | Description                                                                                                                                                                                                |
 |------------------------|-------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `GITHUB_TOKEN`         | `str` | Optional. GitHub token to use when `--tokenfile` is not given. Takes precedence over `git_tokens` from the config file. Convenient in CI, where the token comes from a secret.                                                                              |
 | `HTTP_REQUEST_TIMEOUT` | `int` | Optional. Default `20`. Time (in seconds) of an HTTP connection timeouts.                                                                                                                                  |
 | `ALLOWED_TIME_TO_WAIT` | `int` | Optional. Default `12000`. Time (in seconds) shows how long should we wait for GitHub API token reset. If token reset time is longer than `ALLOWED_TIME_TO_WAIT` exception `NoTokensLeft` would be thrown. |
 
