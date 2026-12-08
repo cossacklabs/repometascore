@@ -28,9 +28,23 @@ class PageNotFound(Exception):
     pass
 
 
+class ContributorListTooLarge(Exception):
+    pass
+
+
+class StatsUnavailable(Exception):
+    pass
+
+
 class GithubAPI(AbstractAPI):
     # seconds to wait on a rate limit response that has no retry-after / reset headers
     RATE_LIMIT_DEFAULT_WAIT = 60.0
+    # https://docs.github.com/en/rest/about-the-rest-api/api-versions
+    API_HEADERS = {
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'repometascore',
+    }
     auth_tokens: Dict[str, Dict]
     auth_tokens_checked: bool
     check_auth_token_lock: asyncio.Lock
@@ -46,7 +60,7 @@ class GithubAPI(AbstractAPI):
         self.auth_tokens = {}
         git_tokens = config.get('git_tokens', [])
         for git_token in git_tokens:
-            self.auth_tokens[f'token {git_token}'] = \
+            self.auth_tokens[f'Bearer {git_token}'] = \
                 {"is_good": False, "reset_time": -1, "is_full": False, "event": None}
         self.auth_tokens_checked = False
         self.check_auth_token_lock = asyncio.Lock()
@@ -62,6 +76,8 @@ class GithubAPI(AbstractAPI):
             self.UNPREDICTED_RESPONSE_HANDLER_INDEX: self.handle_unpredicted_response,
             # correct OK response
             200: self.handle_response_200,
+            # no content: e.g. contributors of an empty repository
+            204: self.handle_response_200,
             # occurred during a high load of GitHub API and
             # returned the correct result in case of repeating the same request
             202: self.handle_response_202,
@@ -71,6 +87,10 @@ class GithubAPI(AbstractAPI):
             403: self.handle_response_403,
             # occurred in case of incorrect URL or deleted GitHub page
             404: self.handle_response_404,
+            # returned for commits of an empty repository
+            409: self.handle_response_409,
+            # repository blocked for legal reasons (e.g. DMCA takedown)
+            451: self.handle_response_451,
             # occurred rarely when exceeding the primary token rate limit
             429: self.handle_response_429,
             # occurred during a high load of GitHub API and
@@ -158,8 +178,32 @@ class GithubAPI(AbstractAPI):
         result = await self.handle_rate_limit(resp=resp, **kwargs)
         if result is not None:
             return result
+        message = await self._message(resp)
+        if 'too large' in message.lower():
+            # "The history or contributor list is too large to list contributors for this repository via the API."
+            raise ContributorListTooLarge(message)
         await self.handle_unpredicted_response(resp=resp, **kwargs)
         return False
+
+    @staticmethod
+    async def _message(resp) -> str:
+        body = await resp.json()
+        return body.get('message', '') if isinstance(body, dict) else ''
+
+    # empty repository: accept the response, the getters turn it into an empty list
+    async def handle_response_409(self, **kwargs):
+        return False
+
+    async def handle_response_451(self, url, resp, **kwargs):
+        raise PageNotFound(f"Unavailable for legal reasons: {url}")
+
+    # list body of a response; 204 (no content) and 409 (empty repository) have none
+    @staticmethod
+    async def _json_list(resp) -> List:
+        if resp.status in (204, 409):
+            return []
+        body = await resp.json()
+        return body if isinstance(body, list) else []
 
     # occurred in case of incorrect URL or deleted GitHub page
     async def handle_response_404(self, url, resp, **kwargs):
@@ -224,9 +268,7 @@ class GithubAPI(AbstractAPI):
             resp = await self.request(
                 method=HTTP_METHOD.GET,
                 url='https://api.github.com/rate_limit',
-                headers={
-                    'Authorization': token,
-                },
+                headers={**self.API_HEADERS, 'Authorization': token},
                 auth_check=True
             )
         except BadToken:
@@ -286,7 +328,7 @@ class GithubAPI(AbstractAPI):
                 url=f"https://api.github.com/repos/{repo_author}/{repo_name}/contributors",
                 params=params,
             )
-            response_json = await response.json()
+            response_json = await self._json_list(response)
             if len(response_json) == 0:
                 break
             contributors_json += response_json
@@ -303,8 +345,10 @@ class GithubAPI(AbstractAPI):
             method=HTTP_METHOD.GET,
             url=f"https://api.github.com/repos/{repo_author}/{repo_name}/stats/contributors",
         )
-        contributors_json = await contributors_resp.json()
-        return contributors_json
+        if contributors_resp.status == 202:
+            # still 202 after all retries: GitHub has not computed the statistics yet
+            raise StatsUnavailable("GitHub has not computed contributor statistics yet, try again later")
+        return await self._json_list(contributors_resp)
 
     # get commit by author login
     # returns only one commit
@@ -321,8 +365,7 @@ class GithubAPI(AbstractAPI):
             url=f"https://api.github.com/repos/{repo_author}/{repo_name}/commits",
             params=params,
         )
-        commit_info = await commit_info_resp.json()
-        return commit_info
+        return await self._json_list(commit_info_resp)
 
     # get user profile information
     # expected data
@@ -353,7 +396,7 @@ class GithubAPI(AbstractAPI):
                 url=user_url + "/orgs",
                 params={'per_page': per_page, 'page': page_num},
             )
-            page = await companies_resp.json()
+            page = await self._json_list(companies_resp)
             companies += page
             if len(page) < per_page:
                 break
@@ -432,9 +475,7 @@ class GithubAPI(AbstractAPI):
         if auth_check:
             result = await super().request(method=method, url=url, params=params, data=data, headers=headers)
             return result
-        if not isinstance(headers, Dict):
-            headers = {}
-        headers['Accept'] = 'application/vnd.github.v3+json'
+        headers = {**self.API_HEADERS, **(headers or {})}
         while True:
             headers['Authorization'] = await self.get_random_token()
             try:

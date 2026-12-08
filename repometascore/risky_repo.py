@@ -3,6 +3,7 @@ import statistics
 from typing import List, Dict, Tuple
 
 from .contributor import Contributor
+from .github_api import ContributorListTooLarge, StatsUnavailable
 from .request_manager import RequestManager
 
 
@@ -36,6 +37,12 @@ class Repo:
     # Is risky or not
     risk_boundary_value: float
 
+    # problems with repository-level data, "source: error"
+    errors: List[str]
+    # GitHub did not return commit statistics: additions/deletions are unknown,
+    # so the score uses only commit and contributor counts
+    stats_unavailable: bool
+
     # Provide
     def __init__(self, repo_author, repo_name, config: Dict = None):
         self.repo_author = repo_author
@@ -54,6 +61,8 @@ class Repo:
         self.risky_contributors_list = []
         self.risky_author = None
         self.risk_boundary_value = float()
+        self.errors = []
+        self.stats_unavailable = False
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
@@ -80,7 +89,15 @@ class Repo:
 
         # get list of all contributors:
         # anonymous contributors are currently turned off
-        contributors_json = await request_manager.github_api.get_repo_contributors(self.repo_author, self.repo_name)
+        try:
+            contributors_json = await request_manager.github_api.get_repo_contributors(
+                self.repo_author, self.repo_name
+            )
+        except ContributorListTooLarge as exception:
+            # GitHub does not list contributors of very large repositories,
+            # the statistics below still cover the top 100
+            self.add_error('contributors', exception)
+            contributors_json = []
         for contributor in contributors_json:
             contributor_obj = Contributor(contributor)
             contributors_info.append(contributor_obj)
@@ -88,10 +105,18 @@ class Repo:
                 contributors_per_login[contributor_obj.login] = contributor_obj
 
         # get contributors with stats (only top100)
-        contributors_json = await request_manager.github_api.get_repo_contributors_stats(
-            self.repo_author, self.repo_name
-        )
+        try:
+            contributors_json = await request_manager.github_api.get_repo_contributors_stats(
+                self.repo_author, self.repo_name
+            )
+        except StatsUnavailable as exception:
+            self.stats_unavailable = True
+            self.add_error('stats', exception)
+            contributors_json = []
         for contributor in contributors_json:
+            # commits whose email is not linked to a GitHub account have no author
+            if not contributor.get('author'):
+                continue
             if contributors_per_login.get(contributor['author']['login']):
                 contributor_obj = contributors_per_login.get(contributor['author']['login'])
                 contributor_obj.add_value(contributor['author'])
@@ -152,15 +177,22 @@ class Repo:
             elif verbose_level >= 2:
                 return self.__get_full_report()
 
+    def add_error(self, source: str, exception: Exception):
+        message = str(exception).strip().splitlines()[0] if str(exception).strip() else ''
+        self.errors.append(f"{source}: {type(exception).__name__}: {message}".rstrip(': '))
+
+    # "repository: source: error" for repository-level problems and
     # "login: source: error" for every contributor whose data could not be fully collected
     def get_errors(self) -> List[str]:
-        return [f"{c.login}: {error}" for c in self.contributors_list for error in c.errors]
+        return [f"repository: {error}" for error in self.errors] + \
+            [f"{c.login}: {error}" for c in self.contributors_list for error in c.errors]
 
     def __get_incomplete_warning(self) -> List[str]:
+        result = [f"Warning: {error}" for error in self.errors]
         incomplete = sum(1 for c in self.contributors_list if c.errors)
-        if not incomplete:
-            return []
-        return [f"Warning: data for {incomplete} contributor(s) is incomplete, the score may be too low."]
+        if incomplete:
+            result.append(f"Warning: data for {incomplete} contributor(s) is incomplete, the score may be too low.")
+        return result
 
     def __get_commits_ratio(self) -> float:
         if self.commits <= 0:
