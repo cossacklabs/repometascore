@@ -93,8 +93,8 @@ Variables that are used in the config file:
 | `git_tokens`          | `List[str]`  | Your GitHub tokens as a list of strings. If you want to extend the limitation of requests to GitHub API - you can create additional tokens from the **OTHER** GitHub account. And add it as next `str` variable into `git_tokens` list. |
 | `twitter_enabled`     | `bool`       | Optional. Default `false`. Also look up Twitter profiles of contributors. Uses an unofficial web API that may stop working; failures are ignored. Same as the `--twitter` CLI flag.                                                                                    |
 | `request_max_retries` | `int`        | Optional. Default `5`. It shows how often we should try to reconnect to some kinds of requests.                                                                                                                                         |
-| `request_min_await`   | `float`      | Optional. Default `5.0`. Minimum wait time (in seconds) when a remote server responds with timeouts.                                                                                                                                    |
-| `request_max_await`   | `float`      | Optional. Default `15.0`. Maximum wait time (in seconds) when a remote server responds with timeouts.                                                                                                                                   |
+| `request_min_await`   | `float`      | Optional. Default `5.0`. First wait (in seconds) before retrying a failed request or a GitHub "statistics are being computed" response. The wait doubles with every retry. |
+| `request_max_await`   | `float`      | Optional. Default `15.0`. Longest wait (in seconds) between retries. |
 | `fields`              | `List[Dict]` | List of fields with rules. More details about this variable are in the next section.                                                                                                                                                    |
 
 ### Fields
