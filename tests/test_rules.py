@@ -7,6 +7,7 @@ import pytest
 
 from repometascore.contributor import Contributor
 from repometascore.repo_meta_score import RepoMetaScore
+from repometascore.triggered_rule import TriggeredRule
 from tests.conftest import DEFAULT_CONFIG
 
 
@@ -48,7 +49,6 @@ async def test_email_local_part_is_not_a_domain(score):
     assert c.risk_rating == 0
 
 
-@pytest.mark.xfail(strict=True, reason='overlapping triggers are counted twice, fixed by PR-17')
 async def test_overlapping_triggers_count_once(score):
     c = await score(location='Saint Petersburg')
     assert c.risk_rating == 1.0
@@ -190,3 +190,33 @@ async def test_rossi_surname_is_not_russia(score):
 async def test_bio_mentions_unambiguous_city(score, bio, hit):
     c = await score(bio=bio)
     assert any(r.rule_id == 'bio.location' for r in c.triggered_rules) is hit
+
+
+@pytest.mark.parametrize('profile, triggers', [
+    ({'location': 'Saint Petersburg'}, {'saint petersburg'}),
+    ({'location': 'Petersburg or Saint Petersburg'}, {'saint petersburg', 'petersburg'}),
+    ({'login': 'iamrussia'}, {'russia'}),
+    ({'email': 'x@yandex.ru'}, {'yandex', 'yandex.ru'}),
+])
+async def test_longest_match_per_span_is_kept(score, profile, triggers):
+    c = await score(**profile)
+    assert {r.trigger for r in c.triggered_rules} == triggers
+
+
+async def test_same_trigger_from_several_sources_counts_once():
+    c = Contributor({'login': 'someone'})
+    # 'Moscow' in the profile and in an organization's location
+    c.add_triggered_rules([TriggeredRule('location', 'Strong', 'moscow', 'moscow', 1.0, 'location.strong'),
+                           TriggeredRule('location', 'Strong', 'moscow', 'moscow, russia', 1.0, 'location.strong')])
+    assert c.risk_rating == 1.0
+
+
+async def test_weak_evidence_is_capped_below_boundary(score_with):
+    weak = {'id': 'x.weak', 'type': 'Weak', 'risk_value': 0.3, 'match': 'word', 'triggers': ['aa', 'bb', 'cc', 'dd']}
+    c = await score_with([{'name': 'bio', 'rules': [weak]}], bio='aa bb cc dd')
+    assert c.risk_rating == 0.5
+
+
+async def test_strong_hits_are_capped_per_field_but_add_across_fields(score):
+    c = await score(location='Moscow, Russia, Kazan', email='x@yandex.ru')
+    assert c.risk_rating == 2.0
