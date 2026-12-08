@@ -195,10 +195,23 @@ class RepoMetaScore:
             return
         profile = Contributor({'login': owner, 'url': f"https://api.github.com/users/{owner}"})
         try:
-            await profile.fill_with_profile_info(self.request_manager.github_api)
+            info = await self.request_manager.github_api.get_user_profile_info(profile.url)
         except Exception as exception:
             repo_scan.add_error('owner', exception)
             return
+        profile.add_value(info)
+        if isinstance(info, dict) and info.get('type') == 'Organization':
+            # an organization's login and name are the company itself ('avito-tech', '2GIS'),
+            # matched by whole words like a company named in a bio
+            for field in self.config['fields']:
+                if field['name'].lower() == 'company':
+                    seen = set()
+                    for value in sorted({profile.login, *profile.names} - {''}):
+                        for rule in await self.__check_company_rules(value, field, RULES_CHECK_MODE.FULL_PHRASE):
+                            # the login and the name often hold the same company: report it once
+                            if (rule.rule_id, rule.trigger) not in seen:
+                                seen.add((rule.rule_id, rule.trigger))
+                                profile.add_triggered_rule(rule)
         repo_scan.owner_profile = await self.__check_contributor(profile)
 
     # Offsets of all the contributor's commits, matched by the emails seen in the API data.

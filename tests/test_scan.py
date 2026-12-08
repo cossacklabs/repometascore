@@ -343,3 +343,22 @@ async def test_risky_owner_sets_a_minimum_score(scanner):
     assert out['risky_score'] == 80.0 and out['verbal_score'] == 'High'
     assert out['score_breakdown']['owner_min_score'] == 0.8
     assert 'risky owner minimum 0.8' in repo.get_verbose_output(verbose_level=1, output_type='human')
+
+
+async def test_owner_organization_name_is_matched_as_a_company(scanner):
+    with aioresponses() as m:
+        m.get(f'{API}/users/acme', payload={**user('acme'), 'login': 'avito-tech', 'type': 'Organization', 'name': 'Avito'})
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    found = [(r.rule_id, r.trigger) for r in repo.owner_profile.triggered_rules if r.rule_id == 'company.strong']
+    assert found == [('company.strong', 'avito')]  # login 'avito-tech' and name 'Avito': reported once
+    assert repo.risky_author is repo.owner_profile
+
+
+async def test_owner_organization_without_company_name_stays_clean(scanner):
+    # 'start' is no longer a trigger, and 'acme' holds none
+    with aioresponses() as m:
+        m.get(f'{API}/users/acme', payload={**user('acme'), 'type': 'Organization', 'name': 'Startups United'})
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert repo.owner_profile.triggered_rules == [] and repo.risky_author is None
