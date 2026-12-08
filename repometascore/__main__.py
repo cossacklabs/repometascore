@@ -32,6 +32,8 @@ async def main():
     group_output.add_argument('--outputfile', metavar='OUTPUT_FILE', type=str, action='store',
                               help='path to output file')
     group_output.add_argument('-v', '--verbose', action='count', default=0)
+    parser.add_argument('--twitter', action='store_true',
+                        help='also look up Twitter profiles (unofficial API, may not work); off by default')
     args = parser.parse_args()
 
     git_tokens = []
@@ -56,7 +58,8 @@ async def main():
         except FileNotFoundError:
             raise Exception("Wrong file with urls has been provided!")
 
-    risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens, verbose=args.verbose)
+    risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens, verbose=args.verbose,
+                                      twitter_enabled=True if args.twitter else None)
 
     repos_result_list: List[Tuple[bool, Repo]]
 

@@ -10,10 +10,16 @@ from .constants import HTTP_METHOD
 
 class TwitterAPI(AbstractAPI):
     twitter_guest_token: str
+    # Twitter lookups use an unofficial web API that may stop working at any time,
+    # so they are off unless `twitter_enabled` is set in the config (or --twitter is passed).
+    enabled: bool
 
     def __init__(self, session: aiohttp.ClientSession = None, config: Dict = None, verbose: int = 0):
+        if config is None:
+            config = {}
         super().__init__(session=session, config=config, verbose=verbose)
         self.twitter_guest_token = str()
+        self.enabled = bool(config.get('twitter_enabled', False))
 
     def create_response_handlers(self) -> Dict:
         result = {
@@ -26,10 +32,16 @@ class TwitterAPI(AbstractAPI):
         return result
 
     async def initialize_tokens(self) -> bool:
-        if self.twitter_guest_token:
+        if not self.enabled or self.twitter_guest_token:
             return True
         self.print("Getting twitter guest token")
-        self.twitter_guest_token = await self.get_twitter_guest_token()
+        try:
+            self.twitter_guest_token = await self.get_twitter_guest_token()
+        except Exception as exception:
+            # Twitter is an optional source: continue the scan without it
+            self.enabled = False
+            self.print(f"Could not get Twitter guest token, Twitter lookups are disabled: {exception}")
+            return True
         self.print("Successfully retrieved twitter guest token")
         return True
 
@@ -139,6 +151,8 @@ class TwitterAPI(AbstractAPI):
     # more info about this twitter graphql API:
     # https://stackoverflow.com/questions/65502651/graphql-value-in-twitter-api
     async def get_twitter_account_info(self, twitter_username) -> Dict:
+        if not self.enabled:
+            return {}
         try:
             # set timeout to 120
             is_result_present, cached_result = await self._cache.get_and_await(
@@ -161,7 +175,13 @@ class TwitterAPI(AbstractAPI):
                 'withSuperFollowsUserFields': False
             }
         )}
-        response = await self.request(method=HTTP_METHOD.GET, url=url, headers=headers, params=parameters)
-        result = await response.json()
+        try:
+            response = await self.request(method=HTTP_METHOD.GET, url=url, headers=headers, params=parameters)
+            result = await response.json()
+        except Exception as exception:
+            # store an empty result so concurrent waiters on this key are released too
+            self.print(f"TwitterAPI.get_twitter_account_info({twitter_username}). Raised an exception: \n{exception}",
+                       verbose_level=4)
+            result = {}
         await self._cache.set(twitter_username, result)
         return result
