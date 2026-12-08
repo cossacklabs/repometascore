@@ -43,7 +43,6 @@ async def test_email_provider_match(score):
     assert c.risk_rating >= 1.0
 
 
-@pytest.mark.xfail(strict=True, reason='substring email match, fixed by PR-16 (exact domain matching)')
 async def test_email_local_part_is_not_a_domain(score):
     c = await score(email='alice.ross@gmail.com')
     assert c.risk_rating == 0
@@ -64,3 +63,75 @@ async def test_triggered_rule_carries_rule_id(score):
     c = await score(location='Moscow, Russia')
     assert {r.rule_id for r in c.triggered_rules} == {'location.strong'}
     assert c.get_json()['triggered_rules'][0]['rule_id'] == 'location.strong'
+
+
+@pytest.fixture
+async def score_with(config_file):
+    created = []
+
+    async def _score(fields, **profile) -> Contributor:
+        rms = RepoMetaScore(config=config_file({'fields': fields}))
+        created.append(rms)
+        contributor = Contributor({'login': 'someone', 'url': 'https://api.github.com/users/someone', **profile})
+        return await rms._RepoMetaScore__check_contributor(contributor)
+    yield _score
+    for rms in created:
+        await rms.close()
+
+
+ZONE_RULE = {'id': 'x.zone', 'type': 'Considerable', 'risk_value': 1.0, 'match': 'domain', 'triggers': ['ru', 'рф']}
+
+
+@pytest.mark.parametrize('email, hit', [
+    ('dev@mail.example.ru', True),
+    ('dev@xn--e1afmkfd.xn--p1ai', True),
+    ('dev@пример.рф', True),
+    ('dev@foo.rus.example.com', False),
+    ('ru@example.com', False),
+])
+async def test_domain_rule_on_email(score_with, email, hit):
+    c = await score_with([{'name': 'emails', 'rules': [ZONE_RULE]}], email=email)
+    assert bool(c.triggered_rules) is hit
+    if hit:
+        assert c.triggered_rules[0].value == email and c.triggered_rules[0].rule_id == 'x.zone'
+
+
+@pytest.mark.parametrize('blog, hit', [
+    ('https://someone.ru/about', True),
+    ('someone.ru', True),
+    ('https://ru.example.com', False),
+    ('https://truckers.example.com', False),
+])
+async def test_domain_rule_on_blog(score_with, blog, hit):
+    c = await score_with([{'name': 'blog', 'rules': [ZONE_RULE]}], blog=blog)
+    assert bool(c.triggered_rules) is hit
+
+
+async def test_domain_rule_is_not_matched_as_text(score_with):
+    c = await score_with([{'name': 'location', 'rules': [ZONE_RULE]}], location='ru')
+    assert c.triggered_rules == []
+
+
+@pytest.mark.parametrize('email', ['x@пример.рф', 'x@xn--e1afmkfd.xn--p1ai', 'x@site.москва', 'x@site.moscow',
+                                   'x@site.tatar', 'x@сайт.рус', 'x@сайт.дети'])
+async def test_russian_zones_in_email(score, email):
+    c = await score(email=email)
+    assert c.risk_rating >= 1.0
+
+
+@pytest.mark.parametrize('email, hit', [
+    ('x@yandex.kz', True), ('x@ya.kz', True), ('x@yandex.by', True), ('x@mail.ua', True), ('x@rambler.ua', True),
+    ('x@gmail.com', False), ('x@hotmail.ua', False), ('x@ukr.net', False),
+])
+async def test_mail_providers(score, email, hit):
+    c = await score(email=email)
+    assert (c.risk_rating >= 1.0) is hit
+
+
+@pytest.mark.parametrize('blog, hit', [
+    ('https://someone.ru', True), ('пример.рф', True), ('http://www.xn--e1afmkfd.xn--p1ai/blog', True),
+    ('https://someone.dev', False), ('https://ru.wikipedia.org/wiki/x', False),
+])
+async def test_russian_zones_in_blog(score, blog, hit):
+    c = await score(blog=blog)
+    assert (c.risk_rating >= 1.0) is hit

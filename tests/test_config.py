@@ -59,7 +59,6 @@ KNOWN_SHORT_STRONG = {
     'location.strong': {'🇷🇺', '.ru', '-ru', 'ru-', '-su', 'su-', 'bor', 'buy', 'dno', 'gay', 'kem', 'ob', 'osa', 'sim',
                         'ufa', 'аша', 'бор', 'буй', 'дно', 'гай', 'нея', 'обь', 'оха', 'оса', 'реж', 'шуя', 'сим', 'уфа',
                         'уяр', 'южа', 'зея'},
-    'emails.considerable': {'.ru', '.rf'},
     'blog.strong': {'🇷🇺'},
     'names.strong': {'🇷🇺'},
     'bio.strong': {'🇷🇺'},
@@ -71,6 +70,7 @@ KNOWN_SHORT_STRONG = {
 def test_short_strong_triggers_are_known():
     new = [
         (rule['id'], t) for rule, t in all_triggers()
-        if rule['risk_value'] >= 0.5 and len(t.strip()) < 4 and t.strip() not in KNOWN_SHORT_STRONG.get(rule['id'], ())
+        # domain rules compare whole labels, a short zone like 'ru' cannot match inside a word
+        if rule['risk_value'] >= 0.5 and rule.get('match') != 'domain' and len(t.strip()) < 4 and t.strip() not in KNOWN_SHORT_STRONG.get(rule['id'], ())
     ]
     assert new == [], "short strong trigger: add it to KNOWN_SHORT_STRONG only if it cannot collide with common words"

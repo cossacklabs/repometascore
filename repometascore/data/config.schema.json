@@ -30,6 +30,10 @@
                 "id": {"type": "string", "pattern": "^[a-z_]+\\.[a-z_]+$"},
                 "type": {"type": "string"},
                 "risk_value": {"type": "number"},
+                "match": {
+                  "enum": ["text", "domain"],
+                  "description": "text (default): match inside the value; domain: triggers are domains or zones compared by whole labels with the email domain or blog host"
+                },
                 "triggers": {
                   "type": "array",
                   "minItems": 1,

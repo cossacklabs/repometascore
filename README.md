@@ -115,6 +115,7 @@ Variables that are used in the config file:
 | `triggers`   | `List[str]` | Currently this is a list of strings. The program takes data (strings) from the contributor class. Modifies it to a lowercase string. And then checks if data from contributors matches every trigger. |
 | `type`       | `str`       | Verbose string name that can help the user understand what type of rule has been detected (e.g. `Strong`, `Considerable`, `Weak`, etc.).                                                              |
 | `risk_value` | `float`     | This value accumulates to `Contributor.riskRating` variable. Also can be a negative one for some extra cases.                                                                                         |
+| `match`      | `str`       | Optional. `text` (default) looks for the trigger inside the value. `domain` (for `emails` and `blog`) treats triggers as domains or zones (`ru`, `yandex.ru`, `рф`) and compares them by whole labels with the email domain or blog host: `ru` matches `mail.example.ru`, but not `foo.rus.example.com`. Punycode and Unicode forms are equal. |
 
 ## Environmental Variables
 | Variable               | Type  | Description                                                                                                                                                                                                |

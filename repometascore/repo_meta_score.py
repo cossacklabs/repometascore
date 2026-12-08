@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from .constants import RULES_CHECK_MODE
 from .contributor import Contributor
+from .domains import domain_matches, email_domain, url_host
 from .request_manager import RequestManager
 from .risky_repo import Repo
 from .triggered_rule import TriggeredRule
@@ -274,7 +275,12 @@ class RepoMetaScore:
         else:
             raise Exception("No rules check mode was provided!")
         for email in emails:
-            triggered_rules.extend(await handler(email.lower(), email_rules))
+            # rules look at the domain only: the local part is a person's name or nickname,
+            # 'alice.ross@gmail.com' must not match '.ros'
+            domain = email_domain(email)
+            if domain:
+                triggered_rules.extend(await handler(domain, email_rules))
+                triggered_rules.extend(self.__check_field_rules_domain(domain, email, email_rules))
         return triggered_rules
 
     # Use default substring search
@@ -323,7 +329,9 @@ class RepoMetaScore:
             handler = self.__check_field_rules_full_phrase
         else:
             raise Exception("No rules check mode was provided!")
-        return await handler(blog.lower(), blog_rules)
+        triggered_rules = await handler(blog.lower(), blog_rules)
+        triggered_rules.extend(self.__check_field_rules_domain(url_host(blog), blog, blog_rules))
+        return triggered_rules
 
     # Use default substring search
     async def __check_bio_rules(self, bio, bio_rules, mode: RULES_CHECK_MODE) -> List[TriggeredRule]:
@@ -343,6 +351,8 @@ class RepoMetaScore:
         value_modified = ''.join((' ', value_modified, ' '))
         trig_rule_list: List[TriggeredRule] = []
         for rule in field['rules']:
+            if rule.get('match') == 'domain':
+                continue
             for trigger in rule['triggers']:
                 trigger_modified = self.compiled_regex_pattern.sub(" ", trigger)
                 trigger_modified = ''.join((' ', trigger_modified, ' '))
@@ -361,6 +371,8 @@ class RepoMetaScore:
     async def __check_field_rules_substr(self, value, field) -> List[TriggeredRule]:
         trig_rule_list: List[TriggeredRule] = []
         for rule in field['rules']:
+            if rule.get('match') == 'domain':
+                continue
             for trigger in rule['triggers']:
                 if trigger in value:
                     trig_rule = TriggeredRule(
@@ -372,6 +384,29 @@ class RepoMetaScore:
                         rule_id=rule.get('id')
                     )
                     trig_rule_list.append(trig_rule)
+        return trig_rule_list
+
+    # Rules with "match": "domain" list domains and zones ('ru', 'yandex.ru', 'рф'); a trigger
+    # matches the domain itself and its subdomains, whole labels only, punycode or not.
+    # Used for email domains and blog hosts; other fields have no domain to compare.
+    @staticmethod
+    def __check_field_rules_domain(host, value, field) -> List[TriggeredRule]:
+        trig_rule_list: List[TriggeredRule] = []
+        if not host:
+            return trig_rule_list
+        for rule in field['rules']:
+            if rule.get('match') != 'domain':
+                continue
+            for trigger in rule['triggers']:
+                if domain_matches(host, trigger):
+                    trig_rule_list.append(TriggeredRule(
+                        field_name=field['name'],
+                        type_verbal=rule['type'],
+                        trigger=trigger,
+                        value=value,
+                        risk_value=rule['risk_value'],
+                        rule_id=rule.get('id')
+                    ))
         return trig_rule_list
 
     def print(self, *args, verbose_level: int = 1, **kwargs):

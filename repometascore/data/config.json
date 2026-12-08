@@ -2247,44 +2247,58 @@
             "yandex",
             "rambler",
             "russia",
-            "rossiya",
+            "rossiya"
+          ],
+          "type": "Strong",
+          "risk_value": 1.0
+        },
+        {
+          "id": "emails.provider",
+          "match": "domain",
+          "triggers": [
+            "mail.ru",
+            "inbox.ru",
+            "list.ru",
+            "bk.ru",
+            "internet.ru",
+            "mail.ua",
+            "yandex.ru",
+            "ya.ru",
+            "yandex.com",
+            "yandex.by",
+            "yandex.kz",
+            "yandex.ua",
+            "ya.kz",
             "rambler.ru",
+            "rambler.ua",
             "lenta.ru",
             "autorambler.ru",
             "myrambler.ru",
-            "ro.ru",
-            "rambler.ua",
-            "mail.ua",
-            "mail.ru",
-            "internet.ru",
-            "bk.ru",
-            "inbox.ru",
-            "list.ru",
-            "yandex.ru",
-            "ya.ru"
+            "ro.ru"
           ],
           "type": "Strong",
           "risk_value": 1.0
         },
         {
           "id": "emails.considerable",
+          "match": "domain",
           "triggers": [
-            ".rus.",
-            ".ros.",
-            ".ru.",
-            ".rf.",
-            ".rus",
-            ".ros",
-            ".ru",
-            ".rf"
+            "ru",
+            "рф",
+            "рус",
+            "москва",
+            "moscow",
+            "tatar",
+            "дети"
           ],
           "type": "Considerable",
           "risk_value": 1.0
         },
         {
           "id": "emails.weak",
+          "match": "domain",
           "triggers": [
-            ".su"
+            "su"
           ],
           "type": "Weak",
           "risk_value": 0.3
@@ -2368,6 +2382,30 @@
           ],
           "type": "Strong",
           "risk_value": 1.0
+        },
+        {
+          "id": "blog.considerable",
+          "match": "domain",
+          "triggers": [
+            "ru",
+            "рф",
+            "рус",
+            "москва",
+            "moscow",
+            "tatar",
+            "дети"
+          ],
+          "type": "Considerable",
+          "risk_value": 1.0
+        },
+        {
+          "id": "blog.weak_zone",
+          "match": "domain",
+          "triggers": [
+            "su"
+          ],
+          "type": "Weak",
+          "risk_value": 0.3
         },
         {
           "id": "blog.weak",
