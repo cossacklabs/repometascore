@@ -3165,6 +3165,45 @@
           "risk_value": 0.05
         }
       ]
+    },
+    {
+      "name": "infrastructure",
+      "category": "infra",
+      "rules": [
+        {
+          "id": "infrastructure.provider",
+          "match": "domain",
+          "triggers": [
+            "yandex.net",
+            "yandex.ru",
+            "mail.ru",
+            "beget.com",
+            "beget.ru",
+            "reg.ru",
+            "nic.ru",
+            "timeweb.ru",
+            "timeweb.net",
+            "spaceweb.ru",
+            "sweb.ru",
+            "selectel.org",
+            "selectel.ru",
+            "masterhost.ru",
+            "jino.ru",
+            "hostland.ru"
+          ],
+          "type": "Infrastructure",
+          "risk_value": 0.5
+        },
+        {
+          "id": "infrastructure.asn_country",
+          "match": "country",
+          "triggers": [
+            "ru"
+          ],
+          "type": "Infrastructure",
+          "risk_value": 0.5
+        }
+      ]
     }
   ]
 }

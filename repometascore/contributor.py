@@ -29,6 +29,10 @@ class Contributor:
     social_links: Set[str]
     # sum of the weights of 'social' rules, capped at 1; not part of risk_rating
     social_exposure: float
+    # where the contributor's own domains are hosted: domain -> {'mx', 'ns', 'asn'}
+    infrastructure: Dict[str, Dict]
+    # sum of the weights of 'infra' rules, capped at 1; not part of risk_rating
+    infrastructure_exposure: float
     # messages of the contributor's commits in the scanned repository (not shown in the output)
     commit_messages: List[str]
     # where each collected value came from: normalized value -> {'profile', 'commits', ...}
@@ -56,7 +60,8 @@ class Contributor:
 
     # profile details left out of the output when include_pii is off;
     # the login and profile URL stay, they are what a reviewer looks up
-    PII_FIELDS: Tuple = ('names', 'emails', 'location', 'bio', 'company', 'blog', 'twitter_username', 'social_links')
+    PII_FIELDS: Tuple = ('names', 'emails', 'location', 'bio', 'company', 'blog', 'twitter_username', 'social_links',
+                          'infrastructure')
 
     def __init__(self, input_dict=None):
         self.login = str()
@@ -68,6 +73,8 @@ class Contributor:
         self.location = set()
         self.social_links = set()
         self.social_exposure = 0.0
+        self.infrastructure = {}
+        self.infrastructure_exposure = 0.0
         self.emails = set()
         self.twitter_username = set()
         self.commit_messages = []
@@ -375,14 +382,14 @@ class Contributor:
         seen = set()
         weak = negative = 0.0
         per_field = {}
-        social = 0.0
+        apart = {}
         for rule in self.triggered_rules:
             key = (rule.field_name, rule.rule_id, normalize_text(rule.trigger))
             if key in seen:
                 continue
             seen.add(key)
             if rule.category != 'risk':
-                social += rule.risk_value
+                apart[rule.category] = apart.get(rule.category, 0.0) + rule.risk_value
                 continue
             if rule.risk_value < 0:
                 negative += rule.risk_value
@@ -393,4 +400,5 @@ class Contributor:
         self.risk_rating = round(
             sum(min(total, field_cap) for total in per_field.values()) + min(weak, weak_cap) + negative, 6
         )
-        self.social_exposure = round(min(social, 1.0), 6)
+        self.social_exposure = round(min(apart.get('social', 0.0), 1.0), 6)
+        self.infrastructure_exposure = round(min(apart.get('infra', 0.0), 1.0), 6)
