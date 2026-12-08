@@ -245,3 +245,37 @@ async def test_russian_text_adds_to_evidence_from_another_field(score):
     c = await score(commit_messages=RUSSIAN_COMMITS, email='x@example.su', login='rusdev')
     # 0.6 (medium) + 0.3 (.su) + 0.1 ('rus' in login) = 1.0
     assert c.risk_rating == 1.0
+
+
+@pytest.mark.parametrize('profile', [
+    {'company': 'Major League Hacking', 'bio': 'Building on AWS SNS'},
+    {'location': 'Perm, Tula'},
+])
+async def test_two_ambiguous_hits_in_one_field_are_one_medium_hit(score, profile):
+    c = await score(**profile)
+    assert 0 < c.risk_rating < 0.95
+
+
+@pytest.mark.parametrize('profile', [
+    {'bio': 'Backend dev. On weekends I fly gliders.'},
+    {'bio': 'Proud American. Red, white & blue.'},
+    {'company': 'Endesa Energia'},
+    {'company': 'Sistema Ambiental'},
+])
+async def test_generic_words_in_company_names_need_a_second_signal(score, profile):
+    c = await score(**profile)
+    assert c.risk_rating < 0.95
+
+
+async def test_ambiguous_word_inside_a_strong_company_name_is_not_reported(score):
+    c = await score(company='Major Group')
+    assert [(r.rule_id, r.trigger) for r in c.triggered_rules] == [('company.strong', 'major group')]
+
+
+@pytest.mark.parametrize('company', ['Ozon Tech', '@ozon-tech', 'ozon.ru'])
+async def test_ozon_with_its_qualifier_is_strong(score, company):
+    assert (await score(company=company)).risk_rating >= 1.0
+
+
+async def test_ozone_is_not_ozon(score):
+    assert (await score(company='Ozone Networks')).risk_rating == 0

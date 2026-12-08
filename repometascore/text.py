@@ -5,15 +5,20 @@ from functools import lru_cache
 
 # words, plus runs of regional indicator symbols, so a flag emoji is a token of its own
 _WORD_RE = re.compile(r'\w+|[\U0001F1E6-\U0001F1FF]+')
+# a flag is a pair of regional indicators, paired from the start of a run: in '🇧🇷🇺🇾' the
+# middle 'R' and 'U' belong to two different flags and must not read as '🇷🇺'
+_FLAG_PAIR_RE = re.compile(r'([\U0001F1E6-\U0001F1FF]{2})(?=[\U0001F1E6-\U0001F1FF])')
 
 
 @lru_cache(maxsize=65536)
 def normalize_text(text: str) -> str:
     """NFKC, casefold and 'ё' -> 'е': 'ＭＯＳＣＯＷ' -> 'moscow', 'Озёрск' -> 'озерск'.
 
+    Adjacent flags are split by a space ('🇧🇷🇺🇾' -> '🇧🇷 🇺🇾'), so a flag never matches across two.
     Applied to values and triggers alike, so neither needs to be written in a canonical form.
     """
-    return unicodedata.normalize('NFKC', str(text)).casefold().replace('ё', 'е')
+    text = unicodedata.normalize('NFKC', str(text)).casefold().replace('ё', 'е')
+    return _FLAG_PAIR_RE.sub(r'\1 ', text)
 
 
 @lru_cache(maxsize=65536)

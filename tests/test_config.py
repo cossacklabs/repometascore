@@ -54,19 +54,19 @@ def test_triggers_have_no_stray_whitespace():
     assert [(rule['id'], t) for rule, t in all_triggers() if not t.strip() or '  ' in t or any(c in t for c in '\t\r\n')] == []
 
 
-# Short strong triggers match inside unrelated words and acronyms ('vk', 'sns', 'buy').
-# They are listed here so that new ones are a deliberate decision; PR-18 moves them
-# to an ambiguous tier that needs a second signal.
+# Short strong triggers match inside unrelated words and acronyms. They are listed here so
+# that new ones are a deliberate decision; a token that is also a common word or another
+# company's name ('buy', 'sns') goes to an ambiguous rule instead, which needs a second signal.
 KNOWN_SHORT_STRONG = {
-    'location.strong': {'🇷🇺', '.ru', '-ru', 'ru-', '-su', 'su-', 'bor', 'buy', 'dno', 'gay', 'kem', 'ob', 'osa', 'sim',
-                        'ufa', 'аша', 'бор', 'буй', 'дно', 'гай', 'нея', 'обь', 'оха', 'оса', 'реж', 'шуя', 'сим', 'уфа',
+    'location.strong': {'🇷🇺', '.ru', '-ru', 'ru-', '-su', 'su-',
+                        'ufa', 'аша', 'нея', 'обь', 'оха', 'реж', 'шуя', 'уфа',
                         'уяр', 'южа', 'зея',
                         # unambiguous abbreviations of the country and the two capitals
                         'рф', 'spb', 'msk', 'спб', 'мск'},
     'blog.strong': {'🇷🇺'},
     'names.strong': {'🇷🇺'},
     'bio.strong': {'🇷🇺'},
-    'company.strong': {'🇷🇺', '.ru', 'ru', 'ros', 'rus', 'atv', 'mts', 'omz', 'rbc', 'sns', 'tmk', 'tns', 'uaz', 'vk',
+    'company.strong': {'🇷🇺', '.ru', 'ru', 'ros', 'rus', 'omz', 'uaz', 'vk',
                        'vtb', 'аст', 'зил', 'нкк', 'рбк', 'снс', 'тнс', 'уаз'},
 }
 
@@ -75,6 +75,6 @@ def test_short_strong_triggers_are_known():
     new = [
         (rule['id'], t) for rule, t in all_triggers()
         # domain rules compare whole labels, a short zone like 'ru' cannot match inside a word
-        if rule['risk_value'] >= 0.5 and rule.get('match') not in ('domain', 'country') and len(t.strip()) < 4 and t.strip() not in KNOWN_SHORT_STRONG.get(rule['id'], ())
+        if rule['risk_value'] >= 0.5 and rule['type'] != 'Ambiguous' and rule.get('match') not in ('domain', 'country') and len(t.strip()) < 4 and t.strip() not in KNOWN_SHORT_STRONG.get(rule['id'], ())
     ]
     assert new == [], "short strong trigger: add it to KNOWN_SHORT_STRONG only if it cannot collide with common words"
