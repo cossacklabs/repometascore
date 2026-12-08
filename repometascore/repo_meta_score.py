@@ -1,7 +1,7 @@
 import asyncio
 import json
 import re
-from typing import List, Dict, Tuple, Iterable
+from typing import List, Dict, Tuple, Iterable, Union
 from urllib.parse import urlparse
 
 from .constants import RULES_CHECK_MODE
@@ -19,6 +19,20 @@ def get_repo_name(repo_url) -> str:
 # https://github.com/repo_author/repo_name/ -> /repo_author/repo_name/ -> repo_author/repo_name -> repo_author
 def get_repo_author(repo_url) -> str:
     return str(urlparse(repo_url).path).strip('/').split('/')[0]
+
+
+class FailedScan:
+    """Result for a repository that could not be scanned; output-compatible with Repo."""
+
+    def __init__(self, repo_url: str, exception: Exception):
+        self.repo_url = repo_url
+        message = str(exception).strip().splitlines()[0] if str(exception).strip() else ''
+        self.error = f"{type(exception).__name__}: {message}".rstrip(': ')
+
+    def get_verbose_output(self, verbose_level: int = 0, output_type: str = "human"):
+        if output_type.lower() == "json":
+            return {'repository': self.repo_url, 'error': self.error}
+        return f"Failed to scan {self.repo_url}: {self.error}"
 
 
 class RepoMetaScore:
@@ -71,18 +85,24 @@ class RepoMetaScore:
         self.print(f"End of scanning '{repo_scan.repo_author}/{repo_scan.repo_name}' repository")
         return True, repo_scan
 
-    async def scan_repos(self, repo_url_list: Iterable[str]) -> List[Tuple[bool, Repo]]:
+    # Returns one (True, Repo) or (False, FailedScan) per URL, in input order.
+    async def scan_repos(self, repo_url_list: Iterable[str]) -> List[Tuple[bool, Union[Repo, FailedScan]]]:
         if not await self.request_manager.initialize_tokens():
             return []
 
+        repo_url_list = list(repo_url_list)
         tasks = []
         for repo_url in repo_url_list:
             tasks.append(asyncio.ensure_future(self.scan_repo(repo_url)))
         results = list(await asyncio.gather(*tasks, return_exceptions=True))
-        for result in results:
+        output = []
+        for repo_url, result in zip(repo_url_list, results):
             if isinstance(result, Exception):
-                print("Error while scanning repo\n", result)
-        return list(filter(lambda x: not isinstance(x, Exception), results))
+                self.print(f"Error while scanning {repo_url}: {result}", verbose_level=4)
+                output.append((False, FailedScan(repo_url, result)))
+            else:
+                output.append(result)
+        return output
 
     async def __check_and_fill_repo_contributor_wrap(self, repo_scan: Repo) -> List[Contributor]:
         tasks = []
@@ -96,7 +116,13 @@ class RepoMetaScore:
         return contributors
 
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):
-        contributor = await contributor.fill_with_info(repo_scan.repo_author, repo_scan.repo_name, self.request_manager)
+        try:
+            contributor = await contributor.fill_with_info(
+                repo_scan.repo_author, repo_scan.repo_name, self.request_manager
+            )
+        except Exception as exception:
+            # keep scanning the other contributors; rules still run on the partial data
+            contributor.add_error('contributor', exception)
         contributor = await self.__check_contributor(contributor)
         if contributor.risk_rating <= repo_scan.risk_boundary_value + 3:
             # TODO additional info from github repo

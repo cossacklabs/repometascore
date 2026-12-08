@@ -15,8 +15,13 @@ def user(login, **profile):
     return {'login': login, 'url': f'{API}/users/{login}', 'type': 'User', **profile}
 
 
-def mock_repo(m, users):
-    """Register GitHub responses for REPO with the given {login: profile} users."""
+def mock_repo(m, users, failing=()):
+    """Register GitHub responses for REPO with the given {login: profile} users.
+
+    URLs in `failing` always answer 500; they are registered first so they take precedence.
+    """
+    for url in failing:
+        m.get(url, status=500, repeat=True)
     m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
     m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'),
           payload=[{**user(login), 'contributions': 10} for login in users], repeat=True)
@@ -54,3 +59,56 @@ async def test_scan_with_only_clean_contributors_scores_zero(scanner):
         mock_repo(m, {'alice': {'location': 'Berlin'}})
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert repo.get_verbose_output(verbose_level=0, output_type='json')['risky_score'] == 0
+
+
+async def test_failing_source_keeps_other_data(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'bob': {'location': 'Moscow, Russia'}}, failing=[f'{API}/users/bob/orgs'])
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    [bob] = repo.contributors_list
+    assert bob in repo.risky_contributors_list  # profile data was still scored
+    assert len(bob.errors) == 1 and bob.errors[0].startswith('organizations: RetriesExhausted')
+
+
+async def test_unexpected_contributor_error_does_not_fail_repo(scanner, monkeypatch):
+    from repometascore.contributor import Contributor
+
+    async def boom(self, *args, **kwargs):
+        if self.login == 'alice':
+            raise KeyError('unexpected payload')
+        return self
+    monkeypatch.setattr(Contributor, 'fill_with_info', boom)
+    with aioresponses() as m:
+        mock_repo(m, {'alice': {}, 'bob': {}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True and repo.contributors_count == 2
+    out = repo.get_verbose_output(verbose_level=0, output_type='json')
+    assert out['errors'] == ["alice: contributor: KeyError: 'unexpected payload'"]
+    assert 'data for 1 contributor(s) is incomplete' in repo.get_verbose_output(verbose_level=0, output_type='human')
+
+
+async def test_failed_repo_is_reported_in_input_order(scanner):
+    with aioresponses() as m:
+        m.get(re.compile(rf'{API}/repos/acme/missing/contributors\b.*'), status=404, payload={'message': 'Not Found'})
+        mock_repo(m, {'alice': {}})
+        results = await scanner.scan_repos(['https://github.com/acme/missing', f'https://github.com/{REPO}'])
+    (ok_missing, failed), (ok_widget, repo) = results
+    assert ok_missing is False and ok_widget is True
+    assert failed.get_verbose_output(output_type='json') == {
+        'repository': 'https://github.com/acme/missing', 'error': 'PageNotFound: Error, 404 status!'}
+    assert repo.repo_name == 'widget'
+
+
+async def test_cli_exits_non_zero_when_a_repo_fails(config_file, default_config, monkeypatch, capsys):
+    import sys
+    import repometascore.__main__ as cli
+    config = config_file({**default_config, 'git_tokens': ['test']})
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--config', config, '--outputType', 'json',
+                                      '--url', 'https://github.com/acme/missing', f'https://github.com/{REPO}'])
+    with aioresponses() as m:
+        m.get(re.compile(rf'{API}/repos/acme/missing/contributors\b.*'), status=404, payload={'message': 'Not Found'})
+        mock_repo(m, {'alice': {}})
+        assert await cli.main() == 1
+    import json
+    out = json.loads(capsys.readouterr().out)
+    assert [r['repository'] for r in out] == ['https://github.com/acme/missing', f'https://github.com/{REPO}']

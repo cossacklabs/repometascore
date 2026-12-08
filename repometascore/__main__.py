@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import json
 import os
+import sys
 import time
 from typing import List, Tuple
 
@@ -62,24 +63,28 @@ async def main():
     # pass tokens only when given via --tokenfile or GITHUB_TOKEN, so git_tokens from the config are not wiped
     risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens or None, verbose=args.verbose,
                                       twitter_enabled=True if args.twitter else None)
+    # always close the HTTP session, also when scanning or writing output fails
+    try:
+        repos_result_list: List[Tuple[bool, Repo]]
 
-    repos_result_list: List[Tuple[bool, Repo]]
+        start_time = time.time()
+        if args.url:
+            repos_result_list = await risky_code_hunter.scan_repos(args.url)
+        else:
+            raise Exception("No URLs were provided!")
+        end_time = time.time()
 
-    start_time = time.time()
-    if args.url:
-        repos_result_list = await risky_code_hunter.scan_repos(args.url)
-    else:
-        raise Exception("No URLs were provided!")
-    end_time = time.time()
-
-    json_output = []
-    str_result = []
-    separator = '=' * 40
-    if args.verbose:
-        print("Got result from the program. Processing output!")
-        print(separator)
-    for is_success, repoResult in repos_result_list:
-        if is_success is True:
+        json_output = []
+        str_result = []
+        separator = '=' * 40
+        if args.verbose:
+            print("Got result from the program. Processing output!")
+            print(separator)
+        exit_code = 0
+        for is_success, repoResult in repos_result_list:
+            # failed repositories are reported in the output instead of being dropped
+            if not is_success:
+                exit_code = 1
             repo_output = repoResult.get_verbose_output(verbose_level=args.verbose, output_type=args.outputType)
             if args.outputType == 'human':
                 if args.outputfile:
@@ -90,28 +95,26 @@ async def main():
                     print("\n".join([separator for _ in range(1 + args.verbose)]))
             elif args.outputType == 'json':
                 json_output.append(repo_output)
-        else:
-            raise Exception("Some error occurred while scanning repo. Sorry.")
 
-    if args.outputType == 'json':
+        if args.outputType == 'json':
+            if args.outputfile:
+                str_result.append(json.dumps(json_output, indent=4))
+            else:
+                print(json.dumps(json_output, indent=4))
+
         if args.outputfile:
-            str_result.append(json.dumps(json_output, indent=4))
-        else:
-            print(json.dumps(json_output, indent=4))
-
-    if args.outputfile:
-        try:
-            with open(args.outputfile, "w") as out_file:
-                out_file.write("\n".join(str_result))
-        except Exception as err:
-            print("\n".join(str_result))
-            print(err)
-    if args.verbose:
-        print(f"--- {end_time - start_time} seconds ---")
-
-    await risky_code_hunter.close()
-    return
+            try:
+                with open(args.outputfile, "w") as out_file:
+                    out_file.write("\n".join(str_result))
+            except Exception as err:
+                print("\n".join(str_result))
+                print(err)
+        if args.verbose:
+            print(f"--- {end_time - start_time} seconds ---")
+    finally:
+        await risky_code_hunter.close()
+    return exit_code
 
 
 if __name__ == '__main__':
-    asyncio.run(main())
+    sys.exit(asyncio.run(main()))
