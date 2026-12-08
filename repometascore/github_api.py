@@ -444,7 +444,7 @@ class GithubAPI(AbstractAPI):
                 remaining_tokens.append(token)
         if len(remaining_tokens) == 0:
             if is_greater_than_allowed_time:
-                print("Timeout is too big")
+                self.print("Timeout is too big")
                 raise NoTokensLeft("Every token is on long cooldown right now!")
             # Let's wait an additional 1.1 seconds as GitHub sometimes would not allow
             # To run at the same time with token reset

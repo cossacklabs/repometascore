@@ -78,8 +78,9 @@ async def main():
         str_result = []
         separator = '=' * 40
         if args.verbose:
-            print("Got result from the program. Processing output!")
-            print(separator)
+            # progress goes to stderr, so `--outputType json` output stays valid JSON
+            print("Got result from the program. Processing output!", file=sys.stderr)
+            print(separator, file=sys.stderr)
         exit_code = 0
         for is_success, repoResult in repos_result_list:
             # failed repositories are reported in the output instead of being dropped
@@ -108,9 +109,9 @@ async def main():
                     out_file.write("\n".join(str_result))
             except Exception as err:
                 print("\n".join(str_result))
-                print(err)
+                print(f"Could not write {args.outputfile}: {err}", file=sys.stderr)
         if args.verbose:
-            print(f"--- {end_time - start_time} seconds ---")
+            print(f"--- {end_time - start_time} seconds ---", file=sys.stderr)
     finally:
         await risky_code_hunter.close()
     return exit_code

@@ -1,9 +1,12 @@
-"""Token and config handling of the command line entry point."""
+"""Token, config and output handling of the command line entry point."""
+import json
 import sys
 
 import pytest
+from aioresponses import aioresponses
 
 import repometascore.__main__ as cli
+from tests.test_scan import mock_repo
 
 
 @pytest.fixture
@@ -92,3 +95,15 @@ async def test_session_closed_when_scan_raises(monkeypatch, config_file):
     with pytest.raises(RuntimeError):
         await cli.main()
     assert closed == [True]
+
+
+async def test_verbose_json_output_keeps_stdout_valid_json(monkeypatch, capsys, config_file, default_config):
+    monkeypatch.setenv('GITHUB_TOKEN', 'test')
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--url', 'https://github.com/acme/widget',
+                                      '--config', config_file(default_config), '--outputType', 'json', '-v'])
+    with aioresponses() as m:
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        assert await cli.main() == 0
+    out, err = capsys.readouterr()
+    assert json.loads(out)[0]['repository'] == 'https://github.com/acme/widget'
+    assert 'Processing output' in err
