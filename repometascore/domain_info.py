@@ -7,13 +7,12 @@ from urllib.parse import urlparse
 import aiodns
 import pycares
 import whois
+try:
+    from whois.exceptions import PywhoisError  # python-whois >= 0.9.6
+except ImportError:
+    from whois.parser import PywhoisError  # python-whois 0.9.5
 
 from .abstract_api import AbstractAPI
-
-# set function defaults
-# def whois(self, query, hostname, flags, many_results=False, quiet=False) =>
-#   => def whois(self, query, hostname, flags, many_results=False, quiet=True)
-whois.NICClient.whois.__defaults__ = (False, True)
 
 
 def async_wrap(func):
@@ -48,7 +47,12 @@ class DomainInfo(AbstractAPI):
 
     @staticmethod
     def get_domain(url) -> str:
-        return str(urlparse(url).hostname).lower()
+        # if the url without https or http
+        # return the string as is
+        res = str(urlparse(url).hostname).lower()
+        if res == 'none':
+            res = url.lower()
+        return res
 
     async def get_domain_info(self, domain: str) -> Dict:
         domain = self.get_domain(domain)
@@ -88,7 +92,7 @@ class DomainInfo(AbstractAPI):
                 break
             # Known whois parser and package errors. Can be showed with verbose level >= 4
             except (NotImplementedError, AttributeError, ConnectionResetError, KeyboardInterrupt,
-                    whois.parser.PywhoisError) as exception:
+                    PywhoisError) as exception:
                 self.print(f"DomainInfo.retry_sync_func({func.__name__}, {args}, {kwargs})."
                            f" Raised an exception: \n{exception}", verbose_level=4)
                 return None
@@ -101,11 +105,7 @@ class DomainInfo(AbstractAPI):
         return result
 
     def get_location_info_from_whois(self, whois_res: whois.WhoisEntry) -> List:
-        if isinstance(whois_res, whois.WhoisEntry):
-            pass
-        elif isinstance(whois_res, whois.dict):
-            pass
-        else:
+        if not isinstance(whois_res, whois.WhoisEntry):
             return []
         pattern_list = [
             'address',
