@@ -1,0 +1,56 @@
+"""End-to-end scan of a repository against a mocked GitHub API (no network)."""
+import re
+
+import pytest
+from aioresponses import aioresponses
+
+from repometascore.repo_meta_score import RepoMetaScore
+from tests.conftest import DEFAULT_CONFIG
+
+API = 'https://api.github.com'
+REPO = 'acme/widget'
+
+
+def user(login, **profile):
+    return {'login': login, 'url': f'{API}/users/{login}', 'type': 'User', **profile}
+
+
+def mock_repo(m, users):
+    """Register GitHub responses for REPO with the given {login: profile} users."""
+    m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
+    m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'),
+          payload=[{**user(login), 'contributions': 10} for login in users], repeat=True)
+    m.get(f'{API}/repos/{REPO}/stats/contributors', payload=[
+        {'author': user(login), 'weeks': [{'w': 0, 'a': 100, 'd': 10, 'c': 10}]} for login in users
+    ], repeat=True)
+    for login, profile in users.items():
+        m.get(f'{API}/users/{login}', payload=user(login, **profile), repeat=True)
+        m.get(f'{API}/users/{login}/orgs', payload=[], repeat=True)
+        m.get(re.compile(rf'{API}/repos/{REPO}/commits\?.*author={login}\b.*'),
+              payload=[{'commit': {'author': {'name': login, 'email': f'{login}@example.org'}}}], repeat=True)
+
+
+@pytest.fixture
+async def scanner(config_file, default_config):
+    rms = RepoMetaScore(config=config_file({**default_config, 'git_tokens': ['test']}))
+    yield rms
+    await rms.close()
+
+
+async def test_scan_flags_only_risky_contributor(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'alice': {'location': 'Berlin'}, 'bob': {'location': 'Moscow, Russia'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert ok is True
+    assert repo.contributors_count == 2
+    assert [c.login for c in repo.risky_contributors_list] == ['bob']
+    assert repo.risky_commits == 10 and repo.commits == 20
+    json_out = repo.get_verbose_output(verbose_level=0, output_type='json')
+    assert json_out['risky_score'] == 50.0
+
+
+async def test_scan_with_only_clean_contributors_scores_zero(scanner):
+    with aioresponses() as m:
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert repo.get_verbose_output(verbose_level=0, output_type='json')['risky_score'] == 0
