@@ -58,7 +58,9 @@ def test_triggers_have_no_stray_whitespace():
 KNOWN_SHORT_STRONG = {
     'location.strong': {'🇷🇺', '.ru', '-ru', 'ru-', '-su', 'su-', 'bor', 'buy', 'dno', 'gay', 'kem', 'ob', 'osa', 'sim',
                         'ufa', 'аша', 'бор', 'буй', 'дно', 'гай', 'нея', 'обь', 'оха', 'оса', 'реж', 'шуя', 'сим', 'уфа',
-                        'уяр', 'южа', 'зея'},
+                        'уяр', 'южа', 'зея',
+                        # unambiguous abbreviations of the country and the two capitals
+                        'рф', 'spb', 'msk', 'спб', 'мск'},
     'blog.strong': {'🇷🇺'},
     'names.strong': {'🇷🇺'},
     'bio.strong': {'🇷🇺'},

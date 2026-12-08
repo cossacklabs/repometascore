@@ -9,11 +9,6 @@ from tests.precision_report import evaluate, summarize
 # profiles the bundled rules currently get wrong, with the roadmap PR expected to fix them
 KNOWN_WRONG = {
     # false negatives
-    'pos-location-newline': 'PR-15',
-    'pos-location-hyphen': 'PR-15',
-    'pos-location-federation': 'PR-15',
-    'pos-bio-city': 'PR-15',
-    'pos-company-sber': 'PR-15',
     # false positives
     'neg-moscow-idaho': 'PR-18',
     'neg-tula-mexico': 'PR-18',

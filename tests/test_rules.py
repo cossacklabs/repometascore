@@ -135,3 +135,58 @@ async def test_mail_providers(score, email, hit):
 async def test_russian_zones_in_blog(score, blog, hit):
     c = await score(blog=blog)
     assert (c.risk_rating >= 1.0) is hit
+
+
+@pytest.mark.parametrize('location', ['ＭＯＳＣＯＷ', 'Озёрск'])
+async def test_unicode_variants_match(score, location):
+    c = await score(location=location)
+    assert c.risk_rating >= 1.0
+
+
+@pytest.mark.parametrize('location', ['Saint-Petersburg', 'Engineer\nMoscow', 'Khanty Mansiysk', 'Ростов-на-Дону'])
+async def test_location_words_are_split_on_any_separator(score, location):
+    c = await score(location=location)
+    assert c.risk_rating >= 1.0
+
+
+async def test_location_country_code_alone_is_weak(score):
+    c = await score(location='Somewhere, RU')
+    assert 0 < c.risk_rating < 1.0
+
+
+@pytest.mark.parametrize('profile, weak_hit', [
+    ({'bio': 'Rust, performance, compilers'}, False),
+    ({'bio': 'Moving from RU to DE'}, True),
+    ({'name': 'Ross Geller'}, False),
+    ({'name': 'Ivan RU'}, True),
+])
+async def test_short_weak_triggers_match_whole_words(score, profile, weak_hit):
+    c = await score(**profile)
+    assert any(r.rule_id in ('bio.weak', 'names.weak') for r in c.triggered_rules) is weak_hit
+
+
+@pytest.mark.parametrize('profile', [
+    {'location': 'Russian Federation'}, {'location': 'Moscow, РФ'}, {'location': 'SPb'}, {'location': 'Мск'},
+    {'company': '@sberbank'}, {'bio': 'Переехал из России'}, {'bio': 'российский разработчик'},
+])
+async def test_aliases(score, profile):
+    c = await score(**profile)
+    assert c.risk_rating >= 1.0
+
+
+async def test_rossi_surname_is_not_russia(score):
+    c = await score(bio='Карло Росси')
+    assert c.risk_rating == 0
+
+
+@pytest.mark.parametrize('bio, hit', [
+    ('Living in Kazan, writing Go', True),
+    ('Живу в Москве', True),
+    ('Nizhny Novgorod based', True),
+    ('perm and color specialist', False),
+    ('Tula is a nice name', False),
+    ('Moving to St. Petersburg, Florida', False),
+])
+async def test_bio_mentions_unambiguous_city(score, bio, hit):
+    c = await score(bio=bio)
+    assert any(r.rule_id == 'bio.location' for r in c.triggered_rules) is hit
