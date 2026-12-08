@@ -1,4 +1,4 @@
-from typing import Dict
+from typing import Dict, List
 
 
 class TriggeredRule:
@@ -9,10 +9,13 @@ class TriggeredRule:
     risk_value: float
     # stable id of the config rule, e.g. "location.strong"; None for configs without ids
     rule_id: str
+    # where the matched value came from: 'profile', 'commits', 'organization', 'twitter'
+    sources: List[str]
     description: str
 
     def __init__(self, field_name, type_verbal, trigger, value, risk_value, rule_id=None):
         self.rule_id = rule_id
+        self.sources = []
         self.field_name = field_name
         self.type_verbal = type_verbal
         self.trigger = trigger

@@ -207,3 +207,20 @@ async def test_commit_messages_are_collected_but_not_output(scanner):
     [alice] = repo.contributors_list
     assert alice.commit_messages == ['fix parser']
     assert 'commit_messages' not in alice.get_json()
+
+
+async def test_triggered_rules_name_their_sources(scanner):
+    with aioresponses() as m:
+        m.get(re.compile(rf'(?i){API}/users/bob/orgs\b.*'), payload=[{'url': f'{API}/orgs/o1'}])
+        m.get(f'{API}/orgs/o1', payload={'location': 'Kazan'})
+        m.get(re.compile(rf'(?i){API}/repos/{REPO}/commits\?.*author=bob\b.*'),
+              payload=[{'commit': {'author': {'name': 'bob', 'email': 'bob@yandex.ru'}, 'message': 'x'}}], repeat=True)
+        mock_repo(m, {'bob': {'location': 'Moscow, Russia'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    [bob] = repo.contributors_list
+    sources = {(r.rule_id, r.trigger): r.sources for r in bob.triggered_rules}
+    assert sources[('location.strong', 'moscow')] == ['profile']
+    assert sources[('location.strong', 'kazan')] == ['organization']
+    assert sources[('emails.provider', 'yandex.ru')] == ['commits']
+    assert bob.get_json()['triggered_rules'][0]['sources']
+    assert 'value_sources' not in bob.get_json()

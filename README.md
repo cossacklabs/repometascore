@@ -68,6 +68,8 @@ Enjoy the output and make decision whether to use this repository for your proje
 
 If a repository cannot be scanned (wrong URL, deleted repo, API errors), it is listed in the output with the error and the program exits with code `1`. If some data about a contributor could not be collected, the report warns that the score may be too low, and JSON output lists the details in `errors`.
 
+In JSON output every triggered rule has `rule_id` and `sources`: where the matched value came from, `profile` (the GitHub profile), `commits` (commit author name and email, commit messages), `organization` (location of an organization the contributor is a member of) or `twitter`.
+
 Repository-level problems are reported the same way, as `repository: ...` entries in `errors`. If GitHub has not computed commit statistics for the repository yet (it answers `202` for a while on repositories nobody has looked at recently), JSON output has `"stats_unavailable": true` and the score uses only commit and contributor counts; run the scan again later for the full score.
 
 ## Customisation
