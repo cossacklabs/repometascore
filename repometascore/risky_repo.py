@@ -89,6 +89,8 @@ class Repo:
         self.first_commit_time = None
         # see maintenance.summarize; reported apart from the score
         self.maintenance = None
+        # findings accepted in the ignore file: {'rule', 'reason', 'until'}
+        self.ignored = []
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
@@ -408,6 +410,10 @@ class Repo:
         line = "Maintenance (not in the score): " + ', '.join(parts)
         return line + (f". Warning: {flags}" if flags else '')
 
+    def __get_ignored_lines(self) -> List[str]:
+        return [f"Accepted in the ignore file: {entry['rule']} ({entry['reason']}"
+                + (f", until {entry['until']})" if entry['until'] else ')') for entry in self.ignored]
+
     # Print short human-readable report
     def __get_very_short_report(self) -> str:
         risky_score, verbal_score = self.__get_score()
@@ -419,6 +425,7 @@ class Repo:
         maintenance = self.__get_maintenance_line(detailed=False)
         if maintenance:
             result.append(maintenance)
+        result += self.__get_ignored_lines()
         result += self.__get_incomplete_warning()
         return "\n".join(result)
 
@@ -464,6 +471,7 @@ class Repo:
                       f"repometascore {tool_version()}")
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
+        result.extend(self.__get_ignored_lines())
         result.extend(self.__get_incomplete_warning())
         return "\n".join(result)
 
@@ -492,6 +500,7 @@ class Repo:
             'maintenance_flags': self.maintenance_flags(),
             'rules_version': self.rules_version,
             'tool_version': tool_version(),
+            'ignored': self.ignored,
             'errors': self.get_errors(),
         }
         return result

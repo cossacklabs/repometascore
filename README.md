@@ -109,6 +109,7 @@ python3 -m repometascore --url https://github.com/yandex/yandex-tank --tokenfile
    | `--outputType json` | JSON instead of human-readable output |
    | `--outputType sarif` | SARIF 2.1.0 for GitHub code scanning and other CI tools (see [In CI](#in-ci)) |
    | `--fail-on LEVEL` | exit with code `3` when a repository scores `medium`, `high` or `ultra-high` or above |
+   | `--ignore-file FILE` | findings you have reviewed and accepted (see [Accepting findings](#accepting-findings)); default `.repometascoreignore` when it exists |
    | `--outputfile FILE` | write the report to a file (created with mode `0600`) |
    | `--hide-pii` | leave names, emails, locations, bios and matched values out of the report |
    | `--cache FILE` | keep GitHub responses in a file and revalidate them next time; a repeated scan uses almost no rate limit |
@@ -168,6 +169,18 @@ jobs:
 Findings appear in the repository's **Security → Code scanning** tab, each pointing at the line of `dependencies.txt` that lists the repository: a risky repository (warning from Medium, error from High), maintenance warnings (a transfer to a new owner or a release by a newcomer) and notes (single maintainer, inactive, archived), and repositories that could not be scanned. With `fail-on` the job also fails when a repository scores at that level or above, after the upload; a repository that cannot be scanned fails the job in any case. Other inputs: `upload: 'false'` to only write the report (`sarif-file`, default `repometascore.sarif`), `args` for more options such as `--clone-history`, and `token`. The job token is enough for public repositories; its rate limit is lower than a personal token's, so for many dependencies pass a token of a separate account.
 
 The SARIF report has scores, counts and rule ids only, no names, emails or locations: code scanning alerts are visible to everyone who can see the repository's security tab. Outside GitHub, run `repometascore --urlfile dependencies.txt --outputType sarif --outputfile report.sarif --fail-on high` and hand the file to your CI's SARIF viewer. Exit codes: `0` clean, `1` a repository could not be scanned, `2` wrong arguments, `3` a repository scored at `--fail-on` or above (`3` also when another repository could not be scanned).
+
+### Accepting findings
+
+After a finding has been looked at and accepted, list it in `.repometascoreignore` (or the file given with `--ignore-file`, action input `ignore-file`), so it stops failing the job and code scanning shows it as closed:
+
+```
+# owner/repo   [rule]   [until=YYYY-MM-DD]   # reason (required)
+acme/widget                                          # internal fork, reviewed 2026-11
+foo/bar  maintenance-single_maintainer  until=2027-06-01   # small and stable, look again in June
+```
+
+The rule is one of `risky-repository`, `maintenance-single_maintainer`, `maintenance-inactive`, `maintenance-archived`, `maintenance-transferred`, `maintenance-release_by_newcomer` and `scan-failed`; without one, every finding of the repository is accepted. Accepted findings are still in the report, with the reason, and no longer count for `--fail-on`; an accepted `scan-failed` no longer fails the run. The reason starts at a `#` after a space. After `until` an entry stops applying and the run warns about it, so accepted risks are reviewed again. A mistake in the file stops the run with the file and line.
 
 ## Data handling
 

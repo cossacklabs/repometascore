@@ -12,6 +12,10 @@ inputs:
     description: Fail the job when a repository scores at this level or above (medium, high, ultra-high); empty, scores never fail it. A repository that cannot be scanned always fails the job
     required: false
     default: ''
+  ignore-file:
+    description: Accepted findings (see the README); empty uses .repometascoreignore when the repository has one
+    required: false
+    default: ''
   sarif-file:
     description: Where to write the SARIF report
     required: false
@@ -56,11 +60,13 @@ runs:
         URLFILE: ${{ inputs.urlfile }}
         SARIF_FILE: ${{ inputs.sarif-file }}
         FAIL_ON: ${{ inputs.fail-on }}
+        IGNORE_FILE: ${{ inputs.ignore-file }}
         EXTRA_ARGS: ${{ inputs.args }}
       run: |
         set +e
         args=(--urlfile "$URLFILE" --outputType sarif --outputfile "$SARIF_FILE")
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
+        if [ -n "$IGNORE_FILE" ]; then args+=(--ignore-file "$IGNORE_FILE"); fi
         # word splitting is wanted here: EXTRA_ARGS holds several options
         # shellcheck disable=SC2206
         extra=($EXTRA_ARGS)
