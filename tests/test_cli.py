@@ -1,4 +1,5 @@
 """Token, config and output handling of the command line entry point."""
+import asyncio
 import json
 import os
 import stat
@@ -130,3 +131,27 @@ async def test_social_lookups_flag(captured):
 
 async def test_infra_lookups_flag(captured):
     assert (await captured('--infra-lookups'))['infra_lookups'] is True
+
+
+async def _run(monkeypatch, config_file, default_config, *argv, users=None):
+    monkeypatch.setenv('GITHUB_TOKEN', 'test')
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--url', 'https://github.com/acme/widget',
+                                      '--config', config_file(default_config), *argv])
+    with aioresponses() as m:
+        mock_repo(m, users or {'alice': {'location': 'Berlin'}, 'bob': {'location': 'Moscow, Russia'}})
+        return await cli.main()
+
+
+async def test_fail_on_exits_3_at_or_above_the_level(monkeypatch, capsys, config_file, default_config):
+    # one of two contributors is risky: 50%, medium; 2 is left to argparse for wrong arguments
+    assert await _run(monkeypatch, config_file, default_config, '--fail-on', 'medium') == 3
+    assert await _run(monkeypatch, config_file, default_config, '--fail-on', 'HIGH') == 0
+    assert await _run(monkeypatch, config_file, default_config) == 0
+    assert await _run(monkeypatch, config_file, default_config, '--fail-on', 'medium',
+                      users={'alice': {'location': 'Berlin'}}) == 0
+
+
+def test_fail_on_rejects_unknown_levels(monkeypatch):
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--url', 'x', '--fail-on', 'severe'])
+    with pytest.raises(SystemExit):
+        asyncio.run(cli.main())
