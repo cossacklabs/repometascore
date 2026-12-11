@@ -50,3 +50,28 @@ jobs:
         run: |
           /tmp/smoke/bin/python -I -m repometascore --help
           /tmp/smoke/bin/python -I -c "import os, repometascore; assert os.path.exists(os.path.join(os.path.dirname(repometascore.__file__), 'data', 'config.json'))"
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the action on one repository
+        id: scan
+        uses: ./
+        with:
+          urlfile: tests/fixtures/action-urls.txt
+          upload: 'false'
+      - name: The report is SARIF with locations in the URL file
+        env:
+          SARIF_FILE: ${{ steps.scan.outputs.sarif-file }}
+        run: |
+          python3 -I -c "
+          import json, os
+          sarif = json.load(open(os.environ['SARIF_FILE']))
+          assert sarif['version'] == '2.1.0', sarif['version']
+          for result in sarif['runs'][0]['results']:
+              assert result['locations'][0]['physicalLocation']['artifactLocation']['uri'] == 'tests/fixtures/action-urls.txt'
+          print(len(sarif['runs'][0]['results']), 'result(s)')
+          "

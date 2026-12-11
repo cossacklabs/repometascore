@@ -1,0 +1,88 @@
+name: repometascore
+description: Score the repositories of your dependencies for links to Russia and maintenance risks, and report them in code scanning
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  urlfile:
+    description: File with the GitHub URLs of the repositories to scan, one per line; alerts point at its lines
+    required: true
+  fail-on:
+    description: Fail the job when a repository scores at this level or above (medium, high, ultra-high); empty, scores never fail it. A repository that cannot be scanned always fails the job
+    required: false
+    default: ''
+  sarif-file:
+    description: Where to write the SARIF report
+    required: false
+    default: repometascore.sarif
+  upload:
+    description: Upload the report to GitHub code scanning (needs security-events write permission)
+    required: false
+    default: 'true'
+  args:
+    description: More command-line options, e.g. --clone-history
+    required: false
+    default: ''
+  token:
+    description: GitHub token used for the API requests; the job token is enough for public repositories
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  sarif-file:
+    description: Path of the SARIF report
+    value: ${{ inputs.sarif-file }}
+  exit-code:
+    description: 0 clean, 1 a repository could not be scanned, 2 wrong arguments, 3 a repository scored at fail-on or above (also when another could not be scanned)
+    value: ${{ steps.scan.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install repometascore from this action's checkout
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        python3 -m venv "$RUNNER_TEMP/repometascore"
+        "$RUNNER_TEMP/repometascore/bin/python" -m pip install --quiet "$ACTION_PATH"
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        URLFILE: ${{ inputs.urlfile }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        EXTRA_ARGS: ${{ inputs.args }}
+      run: |
+        set +e
+        args=(--urlfile "$URLFILE" --outputType sarif --outputfile "$SARIF_FILE")
+        if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
+        # word splitting is wanted here: EXTRA_ARGS holds several options
+        # shellcheck disable=SC2206
+        extra=($EXTRA_ARGS)
+        "$RUNNER_TEMP/repometascore/bin/python" -I -m repometascore "${args[@]}" "${extra[@]}"
+        echo "exit-code=$?" >> "$GITHUB_OUTPUT"
+
+    - name: Upload to code scanning
+      if: inputs.upload == 'true' && hashFiles(inputs.sarif-file) != ''
+      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: repometascore
+
+    - name: Fail on findings
+      if: steps.scan.outputs.exit-code != '0'
+      shell: bash
+      env:
+        CODE: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        case "$CODE" in
+          3) echo "::error::A repository scored at the fail-on level or above" ;;
+          2) echo "::error::Wrong arguments, see the scan step's log" ;;
+          *) echo "::error::A repository could not be scanned" ;;
+        esac
+        exit "$CODE"
