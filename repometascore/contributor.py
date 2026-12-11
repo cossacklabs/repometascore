@@ -347,6 +347,24 @@ class Contributor:
             self.add_value(add_dict, source='twitter')
         return
 
+    def has_no_trace(self) -> bool:
+        """Nothing in the collected data places this person: no rule fired, no location, company,
+        blog or bio, and only public or GitHub noreply email addresses. The score counts such a
+        contributor as not risky, though nothing is known either way. An organization's location
+        does not place its members; a contributor whose data could not be fetched is not counted."""
+        from .infrastructure import PUBLIC_MAIL_DOMAINS
+        if self.errors or self.triggered_rules or self.company or self.blog:
+            return False
+        if any(self.sources_of(location) != ['organization'] for location in self.location):
+            return False
+        if any(isinstance(bio, str) and bio.strip() for bio in self.bio):
+            return False
+        for email in self.emails:
+            domain = str(email).rsplit('@', 1)[-1].strip().lower()
+            if domain not in PUBLIC_MAIL_DOMAINS and not domain.endswith('.users.noreply.github.com'):
+                return False
+        return True
+
     def get_json(self, include_pii: bool = True) -> Dict:
         result = self.__dict__.copy()
 
