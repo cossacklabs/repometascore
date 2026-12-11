@@ -8,6 +8,8 @@ from typing import List, Tuple
 
 from repometascore.repo_meta_score import RepoMetaScore
 from repometascore.risky_repo import Repo
+from repometascore.ignore import DEFAULT_PATH as IGNORE_DEFAULT_PATH, IgnoreFileError, IgnoreList, \
+    accepted_findings
 from repometascore.sarif import to_sarif
 from repometascore.version import tool_version
 
@@ -49,6 +51,9 @@ async def main():
     group_output.add_argument('--outputfile', metavar='OUTPUT_FILE', type=str, action='store',
                               help='path to output file')
     group_output.add_argument('-v', '--verbose', action='count', default=0)
+    parser.add_argument('--ignore-file', metavar='IGNORE_FILE', type=str, action='store',
+                        help=f'accepted findings, one per line: owner/repo [rule] [until=YYYY-MM-DD] # reason; '
+                             f'default {IGNORE_DEFAULT_PATH} when it exists')
     group_output.add_argument('--fail-on', metavar='LEVEL', choices=sorted(FAIL_LEVELS), type=str.lower,
                               help='exit with code 3 when a repository scores at this level or above: '
                                    'medium, high or ultra-high (for CI); failed scans exit with 1')
@@ -84,6 +89,18 @@ async def main():
             raise Exception("Wrong token file has been provided!")
     elif os.environ.get('GITHUB_TOKEN'):
         git_tokens.append(os.environ['GITHUB_TOKEN'].strip())
+
+    ignore = IgnoreList()
+    ignore_path = args.ignore_file or (IGNORE_DEFAULT_PATH if os.path.exists(IGNORE_DEFAULT_PATH) else None)
+    if ignore_path:
+        try:
+            ignore = IgnoreList.load(ignore_path)
+        except (OSError, IgnoreFileError) as error:
+            print(f"Cannot use the ignore file: {error}", file=sys.stderr)
+            return 1
+        for entry in ignore.expired():
+            print(f"{ignore_path}:{entry.line}: expired on {entry.until}, no longer applied: "
+                  f"{entry.repository} {entry.rule} ({entry.reason})", file=sys.stderr)
 
     # where each URL was listed, for SARIF locations
     url_locations = []
@@ -123,18 +140,23 @@ async def main():
             # progress goes to stderr, so `--outputType json` output stays valid JSON
             print("Got result from the program. Processing output!", file=sys.stderr)
             print(separator, file=sys.stderr)
-        # failed repositories are reported in the output instead of being dropped
-        exit_code = int(not all(is_success for is_success, _ in repos_result_list))
+        for _, repo in repos_result_list:
+            repo.ignored = accepted_findings(repo, ignore)
+        # failed repositories are reported in the output instead of being dropped; a failure
+        # accepted in the ignore file (scan-failed) does not fail the run
+        exit_code = int(any(not is_success and not any(entry['rule'] == 'scan-failed' for entry in repo.ignored)
+                            for is_success, repo in repos_result_list))
         # a score at --fail-on wins over a failed scan: it is what CI gates on, and failed
         # scans are listed in the output either way
         if args.fail_on and any(
                 repo.get_verbose_output(verbose_level=0, output_type='json')['risky_score'] >= FAIL_LEVELS[args.fail_on]
-                for is_success, repo in repos_result_list if is_success):
+                for is_success, repo in repos_result_list
+                if is_success and not any(entry['rule'] == 'risky-repository' for entry in repo.ignored)):
             exit_code = FAIL_ON_EXIT_CODE
         if args.outputType == 'sarif':
             locations = url_locations or [None] * len(repos_result_list)
             sarif = to_sarif([(repo, location) for (_, repo), location in zip(repos_result_list, locations)],
-                             tool_version(), risky_code_hunter.config.get('rules_version'))
+                             tool_version(), risky_code_hunter.config.get('rules_version'), ignore)
             if args.outputfile:
                 str_result.append(json.dumps(sarif, indent=2))
             else:

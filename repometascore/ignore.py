@@ -97,3 +97,15 @@ class IgnoreList:
 
     def expired(self) -> List[IgnoreEntry]:
         return [entry for entry in self.entries if entry.expired(self.today)]
+
+
+def accepted_findings(repo, ignore: 'IgnoreList') -> List[dict]:
+    """The findings of a scanned Repo or FailedScan that the ignore list accepts."""
+    from .sarif import repository_name, repository_results
+    name = repository_name(repo)
+    accepted = []
+    for result in repository_results(repo):
+        entry = ignore.match(name, result['ruleId'])
+        if entry:
+            accepted.append({**entry.as_json(), 'rule': result['ruleId']})
+    return accepted

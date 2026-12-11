@@ -5,6 +5,8 @@ scanning alerts are shown to everyone who can see the repository's security tab.
 import hashlib
 from typing import Dict, Iterable, Optional, Tuple
 
+from .repo_meta_score import parse_repo_url
+
 SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json'
 INFORMATION_URI = 'https://github.com/cossacklabs/repometascore'
 
@@ -53,8 +55,28 @@ def _result(rule_id: str, level: str, text: str, repository: str, location: Opti
     }
 
 
-def repository_results(repo, location: Optional[Tuple[str, int]] = None) -> Iterable[Dict]:
-    """SARIF results for one scanned Repo (or FailedScan)."""
+def repository_name(repo) -> str:
+    """owner/name of a Repo or a FailedScan; '' when the URL is not a repository."""
+    if hasattr(repo, 'error'):
+        try:
+            return '/'.join(parse_repo_url(repo.repo_url))
+        except ValueError:
+            return ''
+    return f"{repo.repo_author}/{repo.repo_name}"
+
+
+def repository_results(repo, location: Optional[Tuple[str, int]] = None, ignore=None) -> Iterable[Dict]:
+    """SARIF results for one scanned Repo (or FailedScan); findings the ignore list accepts
+    are marked as suppressed with the reason."""
+    for result in _repository_results(repo, location):
+        entry = ignore.match(repository_name(repo), result['ruleId']) if ignore else None
+        if entry:
+            result['suppressions'] = [{'kind': 'external', 'status': 'accepted',
+                                       'justification': entry.reason}]
+        yield result
+
+
+def _repository_results(repo, location: Optional[Tuple[str, int]] = None) -> Iterable[Dict]:
     if hasattr(repo, 'error'):
         yield _result('scan-failed', 'warning', f"{repo.repo_url}: {repo.error}", repo.repo_url, location)
         return
@@ -78,10 +100,10 @@ def repository_results(repo, location: Optional[Tuple[str, int]] = None) -> Iter
 
 
 def to_sarif(results: Iterable[Tuple[object, Optional[Tuple[str, int]]]], version: str,
-             rules_version: Optional[str] = None) -> Dict:
+             rules_version: Optional[str] = None, ignore=None) -> Dict:
     """`results`: (Repo or FailedScan, (file, line) where the URL was listed, or None).
     `rules_version`: rules_version of the configuration used, kept in the run's properties."""
-    sarif_results = [r for repo, location in results for r in repository_results(repo, location)]
+    sarif_results = [r for repo, location in results for r in repository_results(repo, location, ignore)]
     return {
         '$schema': SCHEMA,
         'version': '2.1.0',
