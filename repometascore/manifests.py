@@ -7,6 +7,7 @@ a URL, a path or a git reference are not looked up anywhere.
     go.mod                              Go modules
     Cargo.toml                          Rust (crates.io)
     *.json SBOMs                        CycloneDX or SPDX: package URLs (purl) and VCS links
+    lock files                          every installed package, see lockfiles.py
 
 TOML files need Python 3.11 or newer (tomllib)."""
 import json
@@ -23,6 +24,7 @@ class Dependency:
     path: str           # manifest it was read from
     line: int           # line that lists it, 1 when it cannot be told
     repository: Optional[str] = None    # owner/name when the manifest names it
+    private: bool = False               # from a registry other than the public one: never looked up
 
 
 class ManifestError(ValueError):
@@ -216,14 +218,15 @@ def read_manifest(path: str) -> List[Dependency]:
     base = os.path.basename(path).lower()
     readers = {'pyproject.toml': read_pyproject, 'package.json': read_package_json,
                'go.mod': read_go_mod, 'cargo.toml': read_cargo_toml}
-    reader = readers.get(base)
+    from .lockfiles import READERS as LOCKFILE_READERS
+    reader = readers.get(base) or LOCKFILE_READERS.get(base)
     if reader is None and base.startswith('requirements') and base.endswith(('.txt', '.in')):
         reader = read_requirements
     if reader is None and base.endswith('.json'):
         reader = read_sbom
     if reader is None:
         raise ManifestError(f"{path}: not a supported manifest (requirements*.txt, pyproject.toml, "
-                            f"package.json, go.mod, Cargo.toml, a CycloneDX or SPDX SBOM in JSON)")
+                            f"package.json, go.mod, Cargo.toml, a lock file, a CycloneDX or SPDX SBOM in JSON)")
     try:
         with open(path, encoding='utf-8') as file:
             text = file.read()

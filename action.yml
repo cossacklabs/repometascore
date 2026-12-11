@@ -6,7 +6,7 @@ branding:
 
 inputs:
   manifest:
-    description: Manifests or SBOMs to scan the dependencies of, separated by spaces or new lines (requirements*.txt, pyproject.toml, package.json, go.mod, Cargo.toml, CycloneDX or SPDX JSON); alerts point at their lines
+    description: Manifests or SBOMs to scan the dependencies of, separated by spaces or new lines (requirements*.txt, pyproject.toml, package.json, go.mod, Cargo.toml, lock files such as package-lock.json, poetry.lock, go.sum or Cargo.lock for transitive dependencies, CycloneDX or SPDX JSON); alerts point at their lines
     required: false
     default: ''
   urlfile:

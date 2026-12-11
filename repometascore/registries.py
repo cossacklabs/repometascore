@@ -98,6 +98,9 @@ class Registries:
     async def resolve(self, dependency: Dependency) -> Resolution:
         if dependency.repository:
             return Resolution(dependency, dependency.repository)
+        if dependency.private:
+            # its name may be internal, and the public package of that name may be someone else's
+            return Resolution(dependency, None, 'from a private registry, not looked up')
         if dependency.ecosystem == 'go':
             repository = go_repository(dependency.name)
             return Resolution(dependency, repository, '' if repository else 'module is not hosted on GitHub')
@@ -120,10 +123,13 @@ class Registries:
     async def resolve_all(self, dependencies: Iterable[Dependency]) -> List[Resolution]:
         dependencies = list(dependencies)
         # one lookup per package, however many manifests list it
+        # a lock file that says a package comes from a private registry wins over a manifest
+        # that only names it: such a name is never sent to the public registry
+        private = {(dep.ecosystem, dep.name.lower()) for dep in dependencies if dep.private}
         unique: Dict[tuple, asyncio.Future] = {}
         for dep in dependencies:
             key = (dep.ecosystem, dep.name.lower())
-            if key not in unique:
+            if key not in unique and (dep.private or key not in private):
                 unique[key] = asyncio.ensure_future(self.resolve(dep))
         await asyncio.gather(*unique.values(), return_exceptions=True)
         results = []

@@ -12,6 +12,7 @@ from repometascore.repo_meta_score import RepoMetaScore
 from repometascore.risky_repo import Repo
 from repometascore.ignore import DEFAULT_PATH as IGNORE_DEFAULT_PATH, IgnoreFileError, IgnoreList, \
     accepted_findings
+from repometascore.lockfiles import READERS as LOCKFILE_READERS
 from repometascore.manifests import ManifestError, read_manifest
 from repometascore.registries import Registries
 from repometascore.sarif import to_sarif
@@ -22,12 +23,16 @@ from repometascore.version import tool_version
 FAIL_LEVELS = {'medium': 40, 'high': 80, 'ultra-high': 90}
 # exit codes: 1 a repository could not be scanned, 2 wrong arguments (argparse), 3 --fail-on
 FAIL_ON_EXIT_CODE = 3
+# above this many repositories from manifests, the run warns about the API requests it needs
+MANY_REPOSITORIES = 100
 
 
 # The report names contributors and, unless --hide-pii is given, their personal data:
 # a new file is readable by the owner only. An existing file keeps its mode.
 async def dependencies_to_scan(paths: List[str]):
-    """(repository URLs, (file, line) of the first manifest line listing each, unresolved)."""
+    """(repository URLs, (file, line) of the first manifest line listing each, unresolved).
+    Manifests come before lock files, so a direct dependency points at the manifest line."""
+    paths = sorted(paths, key=lambda path: os.path.basename(path).lower() in LOCKFILE_READERS)
     dependencies = [dep for path in paths for dep in read_manifest(path)]
     async with aiohttp.ClientSession() as session:
         resolutions = await Registries(session).resolve_all(dependencies)
@@ -37,6 +42,10 @@ async def dependencies_to_scan(paths: List[str]):
             seen.add(resolution.repository.lower())
             urls.append(f"https://github.com/{resolution.repository}")
             locations.append((resolution.dependency.path, resolution.dependency.line))
+    if len(urls) > MANY_REPOSITORIES:
+        packages = len({(dep.ecosystem, dep.name.lower()) for dep in dependencies})
+        print(f"{packages} packages resolve to {len(urls)} repositories; scanning them takes many GitHub "
+              f"API requests, keep --cache between runs", file=sys.stderr)
     return urls, locations, [r for r in resolutions if not r.repository]
 
 
@@ -59,9 +68,10 @@ async def main():
                              help='file with list of urls to repos that needs to be checked')
     group_repos.add_argument('--manifest', metavar='MANIFEST', type=str, nargs='+',
                              help='scan the dependencies listed in these files: requirements*.txt, '
-                                  'pyproject.toml, package.json, go.mod, Cargo.toml or a CycloneDX/SPDX '
-                                  'SBOM in JSON; package names are sent to PyPI, npm or crates.io to find '
-                                  'their repositories')
+                                  'pyproject.toml, package.json, go.mod, Cargo.toml, a lock file '
+                                  '(poetry.lock, uv.lock, Pipfile.lock, package-lock.json, yarn.lock, '
+                                  'pnpm-lock.yaml, go.sum, Cargo.lock) or a CycloneDX/SPDX SBOM in JSON; '
+                                  'package names are sent to PyPI, npm or crates.io to find their repositories')
     parser.add_argument('--config', metavar='CONFIG_PATH', type=str, action='store',
                         default=os.path.join(os.path.dirname(__file__), 'data/config.json'),
                         help='path to configuration file')
