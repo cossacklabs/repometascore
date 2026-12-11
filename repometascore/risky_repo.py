@@ -6,6 +6,7 @@ from typing import List, Dict, Tuple
 from .contributor import Contributor
 from .github_api import ContributorListTooLarge, StatsUnavailable
 from .maintenance import YEAR_SECONDS
+from .version import tool_version
 from .request_manager import RequestManager
 
 
@@ -91,6 +92,8 @@ class Repo:
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
+        # which rules scored this repository: results of different rule versions do not compare
+        self.rules_version = config.get('rules_version')
         self.recency_half_life_weeks = config.get('recency_half_life_weeks', 0)
         self.risky_owner_min_score = config.get('risky_owner_min_score', 0.8)
         return
@@ -457,6 +460,8 @@ class Repo:
         maintenance = self.__get_maintenance_line(detailed=True)
         if maintenance:
             result.append(maintenance)
+        result.append(f"Rules version {self.rules_version or 'not set (custom configuration)'}, "
+                      f"repometascore {tool_version()}")
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
         result.extend(self.__get_incomplete_warning())
@@ -485,6 +490,8 @@ class Repo:
             'verbal_score': verbal_score,
             'stats_unavailable': self.stats_unavailable,
             'maintenance_flags': self.maintenance_flags(),
+            'rules_version': self.rules_version,
+            'tool_version': tool_version(),
             'errors': self.get_errors(),
         }
         return result

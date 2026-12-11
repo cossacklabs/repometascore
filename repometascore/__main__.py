@@ -1,6 +1,5 @@
 import argparse
 import asyncio
-import importlib.metadata
 import json
 import os
 import sys
@@ -10,19 +9,13 @@ from typing import List, Tuple
 from repometascore.repo_meta_score import RepoMetaScore
 from repometascore.risky_repo import Repo
 from repometascore.sarif import to_sarif
+from repometascore.version import tool_version
 
 
 # lowest score of each level, as in the report
 FAIL_LEVELS = {'medium': 40, 'high': 80, 'ultra-high': 90}
 # exit codes: 1 a repository could not be scanned, 2 wrong arguments (argparse), 3 --fail-on
 FAIL_ON_EXIT_CODE = 3
-
-
-def tool_version() -> str:
-    try:
-        return importlib.metadata.version('repometascore')
-    except importlib.metadata.PackageNotFoundError:
-        return 'unknown'
 
 
 # The report names contributors and, unless --hide-pii is given, their personal data:
@@ -141,7 +134,7 @@ async def main():
         if args.outputType == 'sarif':
             locations = url_locations or [None] * len(repos_result_list)
             sarif = to_sarif([(repo, location) for (_, repo), location in zip(repos_result_list, locations)],
-                             tool_version())
+                             tool_version(), risky_code_hunter.config.get('rules_version'))
             if args.outputfile:
                 str_result.append(json.dumps(sarif, indent=2))
             else:

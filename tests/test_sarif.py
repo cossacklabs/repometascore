@@ -76,3 +76,7 @@ async def test_cli_writes_sarif_pointing_at_url_file_lines(monkeypatch, capsys, 
     [result] = [r for r in sarif['runs'][0]['results'] if r['ruleId'] == 'risky-repository']
     assert result['locations'][0]['physicalLocation']['region'] == {'startLine': 2}
     assert 'Moscow' not in json.dumps(sarif) and 'bob' not in json.dumps(sarif)
+
+
+def test_rules_version_is_kept_in_the_run():
+    assert to_sarif([], '1.0', '2026.12.1')['runs'][0]['properties'] == {'rules_version': '2026.12.1'}

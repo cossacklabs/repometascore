@@ -1,4 +1,5 @@
 {
+  "rules_version": "2026.12.1",
   "risk_boundary_value": 0.95,
   "git_tokens": ["ghp_token"],
   "request_max_retries": 5,

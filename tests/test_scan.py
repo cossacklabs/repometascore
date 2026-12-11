@@ -381,3 +381,12 @@ async def test_owner_profile_data_is_left_out_at_verbose_1(scanner):
     owner = repo.get_verbose_output(verbose_level=1, output_type='json')['owner_profile']
     assert owner['login'] == 'acme'
     assert not {'location', 'emails', 'bio', 'names'} & set(owner)
+
+
+async def test_reports_name_the_rules_and_tool_version(scanner, default_config):
+    with aioresponses() as m:
+        mock_repo(m, {'alice': {'location': 'Berlin'}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    short = repo.get_verbose_output(verbose_level=0, output_type='json')
+    assert short['rules_version'] == default_config['rules_version'] and short['tool_version']
+    assert f"Rules version {default_config['rules_version']}, repometascore " in repo.get_verbose_output(1)

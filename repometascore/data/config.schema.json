@@ -4,6 +4,7 @@
   "type": "object",
   "required": ["fields"],
   "properties": {
+    "rules_version": {"type": "string", "description": "version of the rules below; bump it when they change (see CHANGELOG.md)"},
     "risk_boundary_value": {"type": "number", "minimum": 0},
     "weak_risk_cap": {"type": "number", "minimum": 0},
     "field_risk_cap": {"type": "number", "minimum": 0},
