@@ -14,6 +14,8 @@ The tool and its rules have separate versions. A report names both (`tool_versio
   optional end date.
 - `--manifest` scans the dependencies of requirements*.txt, pyproject.toml, package.json,
   go.mod, Cargo.toml or a CycloneDX/SPDX SBOM; the action takes a `manifest` input.
+- Lock files add the transitive dependencies to `--manifest`: poetry.lock, uv.lock,
+  Pipfile.lock, package-lock.json, yarn.lock, pnpm-lock.yaml, go.sum and Cargo.lock.
 
 ## Rules 2026.12.1
 
