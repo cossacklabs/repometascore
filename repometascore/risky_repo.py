@@ -5,6 +5,7 @@ from typing import List, Dict, Tuple
 
 from .contributor import Contributor
 from .github_api import ContributorListTooLarge, StatsUnavailable
+from .maintenance import YEAR_SECONDS
 from .request_manager import RequestManager
 
 
@@ -79,6 +80,12 @@ class Repo:
         self.owner_profile = None
         # task loading the commit history from a clone, with clone_history
         self.history = None
+        # commits of the last year per author login and the newest week with commits, from the
+        # contributor statistics; recent_commits stays None when GitHub had no statistics
+        self.recent_commits = None
+        self.last_commit_time = None
+        # see maintenance.summarize; reported apart from the score
+        self.maintenance = None
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
@@ -152,11 +159,16 @@ class Repo:
             contributors_json = await request_manager.github_api.get_repo_contributors_stats(
                 self.repo_author, self.repo_name
             )
+            self.recent_commits = {}
         except StatsUnavailable as exception:
             self.stats_unavailable = True
             self.add_error('stats', exception)
             contributors_json = []
         for contributor in contributors_json:
+            # activity counts every commit, also those of bots and of emails not linked to an account
+            for week in contributor.get('weeks') or []:
+                if week.get('c'):
+                    self.last_commit_time = max(self.last_commit_time or 0, week.get('w', 0))
             # commits whose email is not linked to a GitHub account have no author
             if not contributor.get('author') or self.__exclude_bot(contributor['author']):
                 continue
@@ -170,6 +182,10 @@ class Repo:
                 contributors_info.append(contributor_obj)
             now = time.time()
             for week in contributor['weeks']:
+                if week.get('c'):
+                    if week.get('w', 0) >= now - YEAR_SECONDS:
+                        login = contributor_obj.login
+                        self.recent_commits[login] = self.recent_commits.get(login, 0) + week['c']
                 weight = self.week_weight(week.get('w', 0), now)
                 contributor_obj.commits += week['c'] * weight
                 contributor_obj.additions += week['a'] * weight
@@ -434,6 +450,8 @@ class Repo:
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
+        result.pop('recent_commits', None)
+        result.pop('last_commit_time', None)
         # profile data appears from -vv up (README, Data handling): -v reports the owner's rules only
         result['owner_profile'] = self.get_owner_json(include_pii=False)
 
@@ -454,6 +472,8 @@ class Repo:
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
+        result.pop('recent_commits', None)
+        result.pop('last_commit_time', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         risky_contributors_list = []
@@ -478,6 +498,8 @@ class Repo:
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
+        result.pop('recent_commits', None)
+        result.pop('last_commit_time', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         contributors_list = []

@@ -1,7 +1,8 @@
 import asyncio
 import json
 import sys
-from typing import List, Dict, Tuple, Iterable, Union
+import time
+from typing import List, Dict, Tuple, Iterable, Optional, Union
 from urllib.parse import urlparse
 
 from .constants import RULES_CHECK_MODE
@@ -9,6 +10,7 @@ from .contributor import Contributor
 from .domains import domain_matches, email_domain, find_links, normalize_domain, url_host
 from .git_history import constant_utc_plus_3, load_history, winter_offsets
 from .infrastructure import own_domains
+from . import maintenance
 from .sanctions import Sanctions
 from .language import is_russian, russian_share
 from .text import normalize_text, word_phrase
@@ -88,6 +90,17 @@ def _drop_overlapped(matches: List[Tuple[Dict, str, List[Tuple[int, int]]]]) -> 
     return result
 
 
+def drop_task(task: Optional[asyncio.Future]):
+    """Cancel a task nobody will await, or retrieve its exception, so asyncio does not log
+    'Task exception was never retrieved' and no requests run after the scan ends."""
+    if task is None:
+        return
+    if not task.done():
+        task.cancel()
+    elif not task.cancelled():
+        task.exception()
+
+
 class RepoMetaScore:
     repo_list: List[Repo]
     request_manager: RequestManager
@@ -143,7 +156,14 @@ class RepoMetaScore:
         if self.config.get('clone_history'):
             # runs while the contributors are fetched
             repo_scan.history = asyncio.ensure_future(load_history(repo_author, repo_name))
-        await repo_scan.get_contributors_list(self.request_manager)
+        maintenance_requests = asyncio.ensure_future(self.__read_maintenance(repo_author, repo_name))
+        try:
+            await repo_scan.get_contributors_list(self.request_manager)
+        except BaseException:
+            # the scan fails: stop the requests started for it
+            drop_task(maintenance_requests)
+            raise
+        self.__summarize_maintenance(repo_scan, await maintenance_requests)
         await self.__check_and_fill_repo_contributor_wrap(repo_scan)
         await self.__check_owner(repo_scan)
         repo_scan.update_risky_list()
@@ -227,6 +247,28 @@ class RepoMetaScore:
         # 'Ivan@Example.com' and 'ivan@example.com' are one history key: add its commits once
         for email in sorted({email.strip().lower() for email in contributor.emails}):
             contributor.commit_offsets.extend(history.get(email, []))
+
+    # Bus factor, activity and archive state, from the contributor statistics already read
+    # and the repository info and releases; a failed request leaves the summary out.
+    async def __read_maintenance(self, repo_author, repo_name):
+        try:
+            return await asyncio.gather(
+                self.request_manager.github_api.get_repo_info(repo_author, repo_name),
+                self.request_manager.github_api.get_repo_releases(repo_author, repo_name),
+            )
+        except Exception as exception:
+            # returned, not raised: the task may finish after a scan that failed for another reason
+            return exception
+
+    @staticmethod
+    def __summarize_maintenance(repo_scan: Repo, result):
+        if isinstance(result, Exception):
+            repo_scan.add_error('maintenance', result)
+            return
+        info, releases = result
+        repo_scan.maintenance = maintenance.summarize(
+            info, releases, repo_scan.recent_commits, repo_scan.last_commit_time, time.time()
+        )
 
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):
         try:
