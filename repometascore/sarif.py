@@ -77,8 +77,10 @@ def repository_results(repo, location: Optional[Tuple[str, int]] = None) -> Iter
                           f"{name}: {RULES[rule_id][1]}", url, location)
 
 
-def to_sarif(results: Iterable[Tuple[object, Optional[Tuple[str, int]]]], version: str) -> Dict:
-    """`results`: (Repo or FailedScan, (file, line) where the URL was listed, or None)."""
+def to_sarif(results: Iterable[Tuple[object, Optional[Tuple[str, int]]]], version: str,
+             rules_version: Optional[str] = None) -> Dict:
+    """`results`: (Repo or FailedScan, (file, line) where the URL was listed, or None).
+    `rules_version`: rules_version of the configuration used, kept in the run's properties."""
     sarif_results = [r for repo, location in results for r in repository_results(repo, location)]
     return {
         '$schema': SCHEMA,
@@ -93,5 +95,6 @@ def to_sarif(results: Iterable[Tuple[object, Optional[Tuple[str, int]]]], versio
                           for rule_id, (short, full) in RULES.items()],
             }},
             'results': sarif_results,
+            'properties': {'rules_version': rules_version},
         }],
     }
