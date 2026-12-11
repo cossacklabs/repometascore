@@ -6,6 +6,7 @@ a URL, a path or a git reference are not looked up anywhere.
     package.json                        npm
     go.mod                              Go modules
     Cargo.toml                          Rust (crates.io)
+    *.json SBOMs                        CycloneDX or SPDX: package URLs (purl) and VCS links
 
 TOML files need Python 3.11 or newer (tomllib)."""
 import json
@@ -158,6 +159,58 @@ def read_cargo_toml(text: str, path: str) -> List[Dependency]:
     return [Dependency('cargo', name, path, _line_of(lines, name)) for name in dict.fromkeys(names)]
 
 
+# purl type -> ecosystem; other types are kept only when the SBOM links a GitHub repository
+_PURL_TYPES = {'pypi': 'pypi', 'npm': 'npm', 'golang': 'go', 'cargo': 'cargo', 'github': 'github'}
+
+
+def _purl(purl: str) -> Optional[tuple]:
+    """(ecosystem, name) of a package URL such as pkg:npm/%40scope/pkg@1.0."""
+    from urllib.parse import unquote
+    match = re.match(r'^pkg:([a-z0-9.+-]+)/([^@?#]+)', purl or '')
+    if not match:
+        return None
+    kind, name = match.group(1), unquote(match.group(2)).strip('/')
+    return (_PURL_TYPES.get(kind, kind), name)
+
+
+def read_sbom(text: str, path: str) -> List[Dependency]:
+    """Components of a CycloneDX or SPDX SBOM in JSON (e.g. GitHub's dependency graph export)."""
+    from .registries import github_repository
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        raise ManifestError(f"{path}: {error}") from None
+    entries = []        # (purl, links)
+    if data.get('bomFormat') == 'CycloneDX':
+        def walk(components):
+            for component in components or []:
+                links = [ref.get('url') for ref in component.get('externalReferences') or []
+                         if ref.get('type') == 'vcs']
+                entries.append((component.get('purl'), links))
+                walk(component.get('components'))
+        walk(data.get('components'))
+    elif 'spdxVersion' in data:
+        for package in data.get('packages') or []:
+            purls = [ref.get('referenceLocator') for ref in package.get('externalRefs') or []
+                     if ref.get('referenceType') == 'purl']
+            entries.append((purls[0] if purls else None, [package.get('downloadLocation')]))
+    else:
+        raise ManifestError(f"{path}: not a CycloneDX or SPDX SBOM")
+    lines = text.splitlines()
+    deps = {}
+    for purl, links in entries:
+        parsed = _purl(purl)
+        linked = next((r for r in map(github_repository, links) if r), None)
+        if parsed and parsed[0] == 'github':
+            linked = linked or github_repository('https://github.com/' + parsed[1])
+        if not parsed and not linked:
+            continue
+        ecosystem, name = parsed or ('github', linked)
+        line = next((n for n, text_line in enumerate(lines, start=1) if purl and purl in text_line), 1)
+        deps.setdefault((ecosystem, name.lower()), Dependency(ecosystem, name, path, line, linked))
+    return list(deps.values())
+
+
 def read_manifest(path: str) -> List[Dependency]:
     """Dependencies of a manifest file, by its name."""
     base = os.path.basename(path).lower()
@@ -166,9 +219,11 @@ def read_manifest(path: str) -> List[Dependency]:
     reader = readers.get(base)
     if reader is None and base.startswith('requirements') and base.endswith(('.txt', '.in')):
         reader = read_requirements
+    if reader is None and base.endswith('.json'):
+        reader = read_sbom
     if reader is None:
         raise ManifestError(f"{path}: not a supported manifest (requirements*.txt, pyproject.toml, "
-                            f"package.json, go.mod, Cargo.toml)")
+                            f"package.json, go.mod, Cargo.toml, a CycloneDX or SPDX SBOM in JSON)")
     try:
         with open(path, encoding='utf-8') as file:
             text = file.read()

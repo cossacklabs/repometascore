@@ -101,7 +101,9 @@ class Registries:
         if dependency.ecosystem == 'go':
             repository = go_repository(dependency.name)
             return Resolution(dependency, repository, '' if repository else 'module is not hosted on GitHub')
-        lookup = {'pypi': self._pypi, 'npm': self._npm, 'cargo': self._cargo}[dependency.ecosystem]
+        lookup = {'pypi': self._pypi, 'npm': self._npm, 'cargo': self._cargo}.get(dependency.ecosystem)
+        if lookup is None:
+            return Resolution(dependency, None, f"{dependency.ecosystem} packages are not looked up")
         try:
             urls = await lookup(dependency.name)
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as error:

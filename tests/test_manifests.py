@@ -4,7 +4,7 @@ import sys
 import pytest
 
 from repometascore.manifests import (ManifestError, read_go_mod, read_manifest, read_package_json,
-                                     read_pyproject, read_requirements, read_cargo_toml)
+                                     read_pyproject, read_requirements, read_cargo_toml, read_sbom)
 
 needs_tomllib = pytest.mark.skipif(sys.version_info < (3, 11), reason='TOML needs Python 3.11')
 
@@ -96,3 +96,48 @@ def test_manifest_is_chosen_by_file_name(tmp_path):
         read_manifest(str(tmp_path / 'Gemfile'))
     with pytest.raises(ManifestError, match='No such file'):
         read_manifest(str(tmp_path / 'go.mod'))
+
+
+CYCLONEDX = """{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {"name": "requests", "purl": "pkg:pypi/requests@2.32.0"},
+    {"name": "pkg", "purl": "pkg:npm/%40scope/pkg@1.0.0",
+     "externalReferences": [{"type": "vcs", "url": "git+https://github.com/acme/pkg.git"}]},
+    {"name": "zlib", "purl": "pkg:generic/zlib@1.3",
+     "components": [{"name": "cobra", "purl": "pkg:golang/github.com/spf13/cobra@v1.8.0"}]},
+    {"name": "nothing", "purl": "pkg:generic/nothing@1"}
+  ]
+}"""
+
+SPDX = """{
+  "spdxVersion": "SPDX-2.3",
+  "packages": [
+    {"name": "serde", "downloadLocation": "NOASSERTION",
+     "externalRefs": [{"referenceType": "purl", "referenceLocator": "pkg:cargo/serde@1.0.200"}]},
+    {"name": "actions/checkout", "downloadLocation": "git+https://github.com/actions/checkout",
+     "externalRefs": [{"referenceType": "purl", "referenceLocator": "pkg:githubactions/actions/checkout@4"}]}
+  ]
+}"""
+
+
+def test_cyclonedx_components_with_purls_and_vcs_links():
+    deps = read_sbom(CYCLONEDX, 'bom.json')
+    assert [(d.ecosystem, d.name, d.line, d.repository) for d in deps] == [
+        ('pypi', 'requests', 5, None),
+        ('npm', '@scope/pkg', 6, 'acme/pkg'),
+        ('generic', 'zlib', 8, None),
+        ('go', 'github.com/spf13/cobra', 9, None),
+        ('generic', 'nothing', 10, None),
+    ]
+
+
+def test_spdx_packages_and_unknown_documents(tmp_path):
+    deps = read_sbom(SPDX, 'sbom.spdx.json')
+    assert [(d.ecosystem, d.name, d.repository) for d in deps] == [
+        ('cargo', 'serde', None), ('githubactions', 'actions/checkout', 'actions/checkout')]
+    (tmp_path / 'deps.spdx.json').write_text(SPDX)
+    assert len(read_manifest(str(tmp_path / 'deps.spdx.json'))) == 2
+    with pytest.raises(ManifestError, match='not a CycloneDX or SPDX SBOM'):
+        read_sbom('{"name": "x"}', 'x.json')

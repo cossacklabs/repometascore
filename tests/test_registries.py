@@ -87,3 +87,12 @@ async def test_each_package_is_looked_up_once():
         result = await resolve([dep('pypi', 'rich', 2), dep('pypi', 'Rich', 7)])
         assert len(m.requests) == 1
     assert [(r.dependency.line, r.repository) for r in result] == [(2, 'Textualize/rich'), (7, 'Textualize/rich')]
+
+
+async def test_linked_repositories_and_other_ecosystems_need_no_lookup():
+    with aioresponses() as m:
+        result = await resolve([Dependency('npm', '@scope/pkg', 'bom.json', 6, 'acme/pkg'),
+                                Dependency('generic', 'zlib', 'bom.json', 8)])
+        assert not m.requests
+    assert [(r.repository, r.reason) for r in result] == [
+        ('acme/pkg', ''), (None, 'generic packages are not looked up')]
