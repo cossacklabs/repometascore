@@ -96,3 +96,52 @@ async def test_linked_repositories_and_other_ecosystems_need_no_lookup():
         assert not m.requests
     assert [(r.repository, r.reason) for r in result] == [
         ('acme/pkg', ''), (None, 'generic packages are not looked up')]
+
+
+import json  # noqa: E402
+import sys  # noqa: E402
+
+from repometascore import __main__ as cli  # noqa: E402
+from tests.test_scan import mock_repo  # noqa: E402
+
+
+async def test_cli_scans_a_manifest_and_points_sarif_at_its_lines(monkeypatch, capsys, tmp_path, config_file,
+                                                                   default_config):
+    manifest = tmp_path / 'requirements.txt'
+    manifest.write_text('# app\nwidget==1.0\ninternal-tool\nWidget>=1  # listed twice\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('GITHUB_TOKEN', 'test')
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--manifest', 'requirements.txt', '--config',
+                                      config_file(default_config), '--outputType', 'sarif'])
+    with aioresponses() as m:
+        m.get('https://pypi.org/pypi/widget/json', payload={'info': {'project_urls': {
+            'Source': 'https://github.com/acme/widget'}}}, repeat=True)
+        m.get('https://pypi.org/pypi/internal-tool/json', status=404)
+        mock_repo(m, {'alice': {'location': 'Berlin'}, 'bob': {'location': 'Moscow, Russia'}})
+        assert await cli.main() == 0
+    out, err = capsys.readouterr()
+    results = json.loads(out)['runs'][0]['results']
+    locations = [(r['ruleId'], r['locations'][0]['physicalLocation']['region']['startLine']) for r in results]
+    # widget is listed twice but scanned once, at its first line
+    assert [loc for loc in locations if loc[0] == 'risky-repository'] == [('risky-repository', 2)]
+    assert ('dependency-not-resolved', 3) in locations
+    assert 'requirements.txt:3: internal-tool (pypi) not scanned: not found in the registry' in err
+
+
+async def test_cli_fails_when_a_registry_cannot_be_asked(monkeypatch, capsys, tmp_path):
+    (tmp_path / 'requirements.txt').write_text('widget\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('GITHUB_TOKEN', 'test')
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--manifest', 'requirements.txt', '--fail-on', 'high'])
+    with aioresponses() as m:
+        m.get('https://pypi.org/pypi/widget/json', status=503)
+        m.get('https://api.github.com/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
+        assert await cli.main() == 1
+    assert 'registry lookup failed' in capsys.readouterr().err
+
+
+async def test_cli_reports_a_broken_manifest(monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, 'argv', ['repometascore', '--manifest', 'Gemfile'])
+    assert await cli.main() == 1
+    assert 'Cannot read the manifest: Gemfile: not a supported manifest' in capsys.readouterr().err

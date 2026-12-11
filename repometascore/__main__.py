@@ -6,10 +6,14 @@ import sys
 import time
 from typing import List, Tuple
 
+import aiohttp
+
 from repometascore.repo_meta_score import RepoMetaScore
 from repometascore.risky_repo import Repo
 from repometascore.ignore import DEFAULT_PATH as IGNORE_DEFAULT_PATH, IgnoreFileError, IgnoreList, \
     accepted_findings
+from repometascore.manifests import ManifestError, read_manifest
+from repometascore.registries import Registries
 from repometascore.sarif import to_sarif
 from repometascore.version import tool_version
 
@@ -22,6 +26,20 @@ FAIL_ON_EXIT_CODE = 3
 
 # The report names contributors and, unless --hide-pii is given, their personal data:
 # a new file is readable by the owner only. An existing file keeps its mode.
+async def dependencies_to_scan(paths: List[str]):
+    """(repository URLs, (file, line) of the first manifest line listing each, unresolved)."""
+    dependencies = [dep for path in paths for dep in read_manifest(path)]
+    async with aiohttp.ClientSession() as session:
+        resolutions = await Registries(session).resolve_all(dependencies)
+    urls, locations, seen = [], [], set()
+    for resolution in resolutions:
+        if resolution.repository and resolution.repository.lower() not in seen:
+            seen.add(resolution.repository.lower())
+            urls.append(f"https://github.com/{resolution.repository}")
+            locations.append((resolution.dependency.path, resolution.dependency.line))
+    return urls, locations, [r for r in resolutions if not r.repository]
+
+
 def write_private(path: str, text: str):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as out_file:
@@ -39,6 +57,11 @@ async def main():
                              help='an url or list of urls to repos that needs to be checked')
     group_repos.add_argument('--urlfile', metavar='URL_FILE', type=str, action='store',
                              help='file with list of urls to repos that needs to be checked')
+    group_repos.add_argument('--manifest', metavar='MANIFEST', type=str, nargs='+',
+                             help='scan the dependencies listed in these files: requirements*.txt, '
+                                  'pyproject.toml, package.json, go.mod, Cargo.toml or a CycloneDX/SPDX '
+                                  'SBOM in JSON; package names are sent to PyPI, npm or crates.io to find '
+                                  'their repositories')
     parser.add_argument('--config', metavar='CONFIG_PATH', type=str, action='store',
                         default=os.path.join(os.path.dirname(__file__), 'data/config.json'),
                         help='path to configuration file')
@@ -115,6 +138,19 @@ async def main():
                         url_locations.append((args.urlfile, number))
         except FileNotFoundError:
             raise Exception("Wrong file with urls has been provided!")
+    unresolved = []
+    if args.manifest:
+        try:
+            args.url, url_locations, unresolved = await dependencies_to_scan(args.manifest)
+        except ManifestError as error:
+            print(f"Cannot read the manifest: {error}", file=sys.stderr)
+            return 1
+        for resolution in unresolved:
+            dep = resolution.dependency
+            print(f"{dep.path}:{dep.line}: {dep.name} ({dep.ecosystem}) not scanned: {resolution.reason}",
+                  file=sys.stderr)
+        if not args.url:
+            print("No dependency resolved to a GitHub repository.", file=sys.stderr)
 
     # pass tokens only when given via --tokenfile or GITHUB_TOKEN, so git_tokens from the config are not wiped
     risky_code_hunter = RepoMetaScore(config=args.config, git_tokens=git_tokens or None, verbose=args.verbose,
@@ -129,6 +165,8 @@ async def main():
         start_time = time.time()
         if args.url:
             repos_result_list = await risky_code_hunter.scan_repos(args.url)
+        elif args.manifest:
+            repos_result_list = []
         else:
             raise Exception("No URLs were provided!")
         end_time = time.time()
@@ -145,7 +183,9 @@ async def main():
         # failed repositories are reported in the output instead of being dropped; a failure
         # accepted in the ignore file (scan-failed) does not fail the run
         exit_code = int(any(not is_success and not any(entry['rule'] == 'scan-failed' for entry in repo.ignored)
-                            for is_success, repo in repos_result_list))
+                            for is_success, repo in repos_result_list)
+                        # a dependency whose registry could not be asked was not checked either
+                        or any(resolution.failed for resolution in unresolved))
         # a score at --fail-on wins over a failed scan: it is what CI gates on, and failed
         # scans are listed in the output either way
         if args.fail_on and any(
@@ -156,7 +196,8 @@ async def main():
         if args.outputType == 'sarif':
             locations = url_locations or [None] * len(repos_result_list)
             sarif = to_sarif([(repo, location) for (_, repo), location in zip(repos_result_list, locations)],
-                             tool_version(), risky_code_hunter.config.get('rules_version'), ignore)
+                             tool_version(), risky_code_hunter.config.get('rules_version'), ignore,
+                             unresolved=unresolved)
             if args.outputfile:
                 str_result.append(json.dumps(sarif, indent=2))
             else:
