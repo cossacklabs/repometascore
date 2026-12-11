@@ -108,3 +108,32 @@ async def test_failed_maintenance_requests_are_one_repository_error(scanner):
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert ok is True and repo.maintenance is None
     assert [e.split(':')[1].strip() for e in repo.get_errors()] == ['maintenance']
+
+
+def _repo(summary):
+    from repometascore.risky_repo import Repo
+    repo = Repo('acme', 'widget', {})
+    repo.maintenance = summary
+    return repo
+
+
+def test_reports_show_maintenance_apart_from_the_score():
+    repo = _repo(summarize({'archived': False}, [{'published_at': '2026-11-30T10:00:00Z'}],
+                           {'alice': 30}, NOW - 86400, NOW))
+    short = repo.get_verbose_output(verbose_level=0)
+    assert 'Maintenance (not in the score): one person made most commits of the last year' in short
+    detailed = repo.get_verbose_output(verbose_level=1)
+    assert ('Maintenance (not in the score): bus factor 1 (1 contributor(s) committed in the last year), '
+            'last commit in the week of 2027-01-14, last release 2026-11-30. '
+            'Warning: one person made most commits of the '
+            'last year') in detailed
+    assert repo.get_verbose_output(verbose_level=0, output_type='json')['maintenance_flags'] == ['single_maintainer']
+
+
+def test_healthy_or_unknown_maintenance_adds_no_warning():
+    healthy = _repo(summarize({}, [], {'alice': 3, 'bob': 3, 'carol': 3}, NOW, NOW))
+    assert 'Maintenance' not in healthy.get_verbose_output(verbose_level=0)
+    assert 'Warning' not in healthy.get_verbose_output(verbose_level=1)
+    unknown = _repo(None)
+    assert 'Maintenance' not in unknown.get_verbose_output(verbose_level=1)
+    assert unknown.get_verbose_output(verbose_level=0, output_type='json')['maintenance_flags'] == []

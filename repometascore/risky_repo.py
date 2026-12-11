@@ -358,6 +358,33 @@ class Repo:
             verbal_score = "Low"
         return risky_score, verbal_score
 
+    FLAG_TITLES = {
+        'archived': 'archived',
+        'inactive': 'no commits in the last year',
+        'single_maintainer': 'one person made most commits of the last year',
+    }
+
+    def maintenance_flags(self) -> List[str]:
+        return list(self.maintenance['flags']) if self.maintenance else []
+
+    # one line about maintenance, apart from the score; None without a summary
+    def __get_maintenance_line(self, detailed: bool) -> str:
+        if not self.maintenance:
+            return None
+        flags = ', '.join(self.FLAG_TITLES.get(flag, flag) for flag in self.maintenance['flags'])
+        if not detailed:
+            return f"Maintenance (not in the score): {flags}" if flags else None
+        m = self.maintenance
+        parts = []
+        if m['bus_factor'] is not None:
+            parts.append(f"bus factor {m['bus_factor']} ({m['active_contributors']} contributor(s) "
+                         f"committed in the last year)")
+        # statistics count commits per week: the date is the Sunday the week starts on
+        parts.append(f"last commit in the week of {m['last_commit']}" if m['last_commit'] else "last commit unknown")
+        parts.append(f"last release {m['last_release'] or 'none'}")
+        line = "Maintenance (not in the score): " + ', '.join(parts)
+        return line + (f". Warning: {flags}" if flags else '')
+
     # Print short human-readable report
     def __get_very_short_report(self) -> str:
         risky_score, verbal_score = self.__get_score()
@@ -365,7 +392,11 @@ class Repo:
             f"Results of scanning https://github.com/{self.repo_author}/{self.repo_name}:",
             f"Risky score: {risky_score}%",
             f"{verbal_score} risk factor."
-        ] + self.__get_incomplete_warning()
+        ]
+        maintenance = self.__get_maintenance_line(detailed=False)
+        if maintenance:
+            result.append(maintenance)
+        result += self.__get_incomplete_warning()
         return "\n".join(result)
 
     # Print short human-readable report
@@ -403,6 +434,9 @@ class Repo:
             if summary['contributors']:
                 result.append(f"{title} (not in the score): {summary['contributors']} contributor(s): " +
                               ', '.join(f"{rule_id} ({count})" for rule_id, count in summary['rules'].items()))
+        maintenance = self.__get_maintenance_line(detailed=True)
+        if maintenance:
+            result.append(maintenance)
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
         result.extend(self.__get_incomplete_warning())
@@ -430,6 +464,7 @@ class Repo:
             'risky_score': risky_score,
             'verbal_score': verbal_score,
             'stats_unavailable': self.stats_unavailable,
+            'maintenance_flags': self.maintenance_flags(),
             'errors': self.get_errors(),
         }
         return result
