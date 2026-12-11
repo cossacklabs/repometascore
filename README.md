@@ -107,6 +107,8 @@ python3 -m repometascore --url https://github.com/yandex/yandex-tank --tokenfile
    | `--urlfile FILE` | read repositories from a file, one per line |
    | `--config FILE` | use your own configuration (see below) |
    | `--outputType json` | JSON instead of human-readable output |
+   | `--outputType sarif` | SARIF 2.1.0 for GitHub code scanning and other CI tools (see [In CI](#in-ci)) |
+   | `--fail-on LEVEL` | exit with code `3` when a repository scores `medium`, `high` or `ultra-high` or above |
    | `--outputfile FILE` | write the report to a file (created with mode `0600`) |
    | `--hide-pii` | leave names, emails, locations, bios and matched values out of the report |
    | `--cache FILE` | keep GitHub responses in a file and revalidate them next time; a repeated scan uses almost no rate limit |
@@ -133,6 +135,39 @@ In JSON output every triggered rule has `rule_id` and `sources`: where the match
 Repository-level problems are reported the same way, as `repository: ...` entries in `errors`. If GitHub has not computed commit statistics for the repository yet (it answers `202` for a while on repositories nobody has looked at recently), JSON output has `"stats_unavailable": true` and the score uses only commit and contributor counts; run the scan again later for the full score.
 
 The `-v` output also explains the score: `score_breakdown` has the ratios averaged into it and the owner multiplier, `rules_summary` counts the risky contributors each rule fired for.
+
+## In CI
+
+The repository is also a GitHub Action. List the repositories of your dependencies in a file, one URL per line, and add a workflow:
+
+```yaml
+name: Dependency risk
+on:
+  pull_request:
+    paths: [dependencies.txt]
+  schedule:
+    - cron: '0 6 * * 1'   # weekly: dependencies change hands without a change on your side
+
+permissions:
+  contents: read
+  security-events: write   # to upload the report to code scanning
+
+jobs:
+  repometascore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cossacklabs/repometascore@<commit sha>   # pin a commit, as for any action
+        with:
+          urlfile: dependencies.txt
+          fail-on: high
+```
+
+Findings appear in the repository's **Security → Code scanning** tab, each pointing at the line of `dependencies.txt` that lists the repository: a risky repository (warning from Medium, error from High), maintenance warnings (a transfer to a new owner or a release by a newcomer) and notes (single maintainer, inactive, archived), and repositories that could not be scanned. With `fail-on` the job also fails when a repository scores at that level or above, after the upload; a repository that cannot be scanned fails the job in any case. Other inputs: `upload: 'false'` to only write the report (`sarif-file`, default `repometascore.sarif`), `args` for more options such as `--clone-history`, and `token`. The job token is enough for public repositories; its rate limit is lower than a personal token's, so for many dependencies pass a token of a separate account.
+
+The SARIF report has scores, counts and rule ids only, no names, emails or locations: code scanning alerts are visible to everyone who can see the repository's security tab. Outside GitHub, run `repometascore --urlfile dependencies.txt --outputType sarif --outputfile report.sarif --fail-on high` and hand the file to your CI's SARIF viewer. Exit codes: `0` clean, `1` a repository could not be scanned, `2` wrong arguments, `3` a repository scored at `--fail-on` or above (`3` also when another repository could not be scanned).
 
 ## Data handling
 
