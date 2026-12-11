@@ -347,6 +347,25 @@ class GithubAPI(AbstractAPI):
                 break
         return contributors_json
 
+    # repository metadata: archived, pushed_at, full_name (the current owner/name after a move)
+    # https://docs.github.com/en/rest/repos/repos#get-a-repository
+    async def get_repo_info(self, repo_author, repo_name) -> Dict:
+        response = await self.request(
+            method=HTTP_METHOD.GET, url=f"https://api.github.com/repos/{repo_author}/{repo_name}"
+        )
+        body = await response.json()
+        return body if isinstance(body, dict) else {}
+
+    # the newest releases, drafts are not listed for other people's repositories
+    # https://docs.github.com/en/rest/releases/releases#list-releases
+    async def get_repo_releases(self, repo_author, repo_name, count: int = 10) -> List[Dict]:
+        response = await self.request(
+            method=HTTP_METHOD.GET,
+            url=f"https://api.github.com/repos/{repo_author}/{repo_name}/releases",
+            params={'per_page': count},
+        )
+        return [release for release in await self._json_list(response) if isinstance(release, dict)]
+
     # get contributors with stats: every commit author linked to a GitHub account
     # expected data
     # https://docs.github.com/en/rest/metrics/statistics#get-all-contributor-commit-activity
