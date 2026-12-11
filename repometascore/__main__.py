@@ -12,6 +12,12 @@ from repometascore.risky_repo import Repo
 from repometascore.sarif import to_sarif
 
 
+# lowest score of each level, as in the report
+FAIL_LEVELS = {'medium': 40, 'high': 80, 'ultra-high': 90}
+# exit codes: 1 a repository could not be scanned, 2 wrong arguments (argparse), 3 --fail-on
+FAIL_ON_EXIT_CODE = 3
+
+
 def tool_version() -> str:
     try:
         return importlib.metadata.version('repometascore')
@@ -50,6 +56,9 @@ async def main():
     group_output.add_argument('--outputfile', metavar='OUTPUT_FILE', type=str, action='store',
                               help='path to output file')
     group_output.add_argument('-v', '--verbose', action='count', default=0)
+    group_output.add_argument('--fail-on', metavar='LEVEL', choices=sorted(FAIL_LEVELS), type=str.lower,
+                              help='exit with code 3 when a repository scores at this level or above: '
+                                   'medium, high or ultra-high (for CI); failed scans exit with 1')
     group_output.add_argument('--hide-pii', action='store_true',
                               help='leave names, emails, locations, bios and matched values of contributors '
                                    'out of the report; it then has logins, rule ids and scores only')
@@ -123,6 +132,12 @@ async def main():
             print(separator, file=sys.stderr)
         # failed repositories are reported in the output instead of being dropped
         exit_code = int(not all(is_success for is_success, _ in repos_result_list))
+        # a score at --fail-on wins over a failed scan: it is what CI gates on, and failed
+        # scans are listed in the output either way
+        if args.fail_on and any(
+                repo.get_verbose_output(verbose_level=0, output_type='json')['risky_score'] >= FAIL_LEVELS[args.fail_on]
+                for is_success, repo in repos_result_list if is_success):
+            exit_code = FAIL_ON_EXIT_CODE
         if args.outputType == 'sarif':
             locations = url_locations or [None] * len(repos_result_list)
             sarif = to_sarif([(repo, location) for (_, repo), location in zip(repos_result_list, locations)],
