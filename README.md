@@ -40,8 +40,11 @@ By default only the GitHub API is used. Everything that contacts another service
 | Commit time zones | most winter commits at `+03:00` (Moscow time all year) | weak | `--clone-history` |
 | Mail and DNS hosting | MX/NS of the person's own domains, ASN country of their mail servers | reported apart, not in the score | `--infra-lookups` |
 | Sanctions | domains of sanctioned organizations, from a snapshot you provide | reported apart, not in the score | `sanctions_snapshot` |
+| Maintenance | bus factor (the fewest people behind half of the last year's commits), last commit and release, archived | reported apart, not in the score | always |
 
 Bots (`dependabot[bot]` and others) are left out of the scan.
+
+Maintenance is a different kind of risk: not who writes the code but how many people keep it going. A project with a bus factor of 1 depends on one account that can be lost, sold or handed over, and one that nobody has committed to for a year gets no fixes. The report warns about `single_maintainer`, `inactive` and `archived` (JSON: `maintenance` from `-v` up, `maintenance_flags` always). The bus factor comes from the commit statistics the scan reads anyway; the repository info and the ten newest releases cost two more requests. When GitHub has no statistics yet, the bus factor is unknown.
 
 ### How the score is computed
 

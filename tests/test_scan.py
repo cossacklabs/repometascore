@@ -23,6 +23,8 @@ def mock_repo(m, users, failing=()):
     """
     for url in failing:
         m.get(url, status=500, repeat=True)
+    m.get(re.compile(rf'(?i){API}/repos/{REPO}$'), payload={'full_name': REPO, 'archived': False}, repeat=True)
+    m.get(re.compile(rf'(?i){API}/repos/{REPO}/releases\?.*'), payload=[], repeat=True)
     m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
     # (?i): GitHub paths are case-insensitive, the scanned URL may use another case
     m.get(re.compile(rf'(?i){API}/repos/{REPO}/contributors\b.*'),
@@ -145,10 +147,13 @@ async def test_empty_repository_scans_to_zero(scanner):
         m.get(f'{API}/rate_limit', payload={'rate': {'remaining': 5000, 'reset': 0}}, repeat=True)
         m.get(re.compile(rf'{API}/repos/{REPO}/contributors\b.*'), status=204, repeat=True)
         m.get(f'{API}/repos/{REPO}/stats/contributors', status=204, repeat=True)
+        m.get(f'{API}/repos/{REPO}', payload={'full_name': REPO, 'archived': False, 'size': 0}, repeat=True)
+        m.get(re.compile(rf'{API}/repos/{REPO}/releases\?.*'), payload=[], repeat=True)
         m.get(f'{API}/users/acme', payload=user('acme'), repeat=True)
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     assert ok is True
     assert repo.contributors_count == 0 and repo.get_errors() == []
+    assert repo.maintenance['bus_factor'] == 0 and repo.maintenance['flags'] == ['inactive']
 
 
 async def test_stats_entries_without_author_are_skipped(scanner):

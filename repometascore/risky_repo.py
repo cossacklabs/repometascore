@@ -5,6 +5,7 @@ from typing import List, Dict, Tuple
 
 from .contributor import Contributor
 from .github_api import ContributorListTooLarge, StatsUnavailable
+from .maintenance import YEAR_SECONDS
 from .request_manager import RequestManager
 
 
@@ -79,6 +80,12 @@ class Repo:
         self.owner_profile = None
         # task loading the commit history from a clone, with clone_history
         self.history = None
+        # commits of the last year per author login and the newest week with commits, from the
+        # contributor statistics; recent_commits stays None when GitHub had no statistics
+        self.recent_commits = None
+        self.last_commit_time = None
+        # see maintenance.summarize; reported apart from the score
+        self.maintenance = None
         if not config:
             config = {}
         self.risk_boundary_value = config.get('risk_boundary_value', 0.95)
@@ -152,11 +159,16 @@ class Repo:
             contributors_json = await request_manager.github_api.get_repo_contributors_stats(
                 self.repo_author, self.repo_name
             )
+            self.recent_commits = {}
         except StatsUnavailable as exception:
             self.stats_unavailable = True
             self.add_error('stats', exception)
             contributors_json = []
         for contributor in contributors_json:
+            # activity counts every commit, also those of bots and of emails not linked to an account
+            for week in contributor.get('weeks') or []:
+                if week.get('c'):
+                    self.last_commit_time = max(self.last_commit_time or 0, week.get('w', 0))
             # commits whose email is not linked to a GitHub account have no author
             if not contributor.get('author') or self.__exclude_bot(contributor['author']):
                 continue
@@ -170,6 +182,10 @@ class Repo:
                 contributors_info.append(contributor_obj)
             now = time.time()
             for week in contributor['weeks']:
+                if week.get('c'):
+                    if week.get('w', 0) >= now - YEAR_SECONDS:
+                        login = contributor_obj.login
+                        self.recent_commits[login] = self.recent_commits.get(login, 0) + week['c']
                 weight = self.week_weight(week.get('w', 0), now)
                 contributor_obj.commits += week['c'] * weight
                 contributor_obj.additions += week['a'] * weight
@@ -342,6 +358,33 @@ class Repo:
             verbal_score = "Low"
         return risky_score, verbal_score
 
+    FLAG_TITLES = {
+        'archived': 'archived',
+        'inactive': 'no commits in the last year',
+        'single_maintainer': 'one person made most commits of the last year',
+    }
+
+    def maintenance_flags(self) -> List[str]:
+        return list(self.maintenance['flags']) if self.maintenance else []
+
+    # one line about maintenance, apart from the score; None without a summary
+    def __get_maintenance_line(self, detailed: bool) -> str:
+        if not self.maintenance:
+            return None
+        flags = ', '.join(self.FLAG_TITLES.get(flag, flag) for flag in self.maintenance['flags'])
+        if not detailed:
+            return f"Maintenance (not in the score): {flags}" if flags else None
+        m = self.maintenance
+        parts = []
+        if m['bus_factor'] is not None:
+            parts.append(f"bus factor {m['bus_factor']} ({m['active_contributors']} contributor(s) "
+                         f"committed in the last year)")
+        # statistics count commits per week: the date is the Sunday the week starts on
+        parts.append(f"last commit in the week of {m['last_commit']}" if m['last_commit'] else "last commit unknown")
+        parts.append(f"last release {m['last_release'] or 'none'}")
+        line = "Maintenance (not in the score): " + ', '.join(parts)
+        return line + (f". Warning: {flags}" if flags else '')
+
     # Print short human-readable report
     def __get_very_short_report(self) -> str:
         risky_score, verbal_score = self.__get_score()
@@ -349,7 +392,11 @@ class Repo:
             f"Results of scanning https://github.com/{self.repo_author}/{self.repo_name}:",
             f"Risky score: {risky_score}%",
             f"{verbal_score} risk factor."
-        ] + self.__get_incomplete_warning()
+        ]
+        maintenance = self.__get_maintenance_line(detailed=False)
+        if maintenance:
+            result.append(maintenance)
+        result += self.__get_incomplete_warning()
         return "\n".join(result)
 
     # Print short human-readable report
@@ -387,6 +434,9 @@ class Repo:
             if summary['contributors']:
                 result.append(f"{title} (not in the score): {summary['contributors']} contributor(s): " +
                               ', '.join(f"{rule_id} ({count})" for rule_id, count in summary['rules'].items()))
+        maintenance = self.__get_maintenance_line(detailed=True)
+        if maintenance:
+            result.append(maintenance)
         result.append(f"Risky score: {risky_score}%")
         result.append(f"{verbal_score} risk factor.")
         result.extend(self.__get_incomplete_warning())
@@ -414,6 +464,7 @@ class Repo:
             'risky_score': risky_score,
             'verbal_score': verbal_score,
             'stats_unavailable': self.stats_unavailable,
+            'maintenance_flags': self.maintenance_flags(),
             'errors': self.get_errors(),
         }
         return result
@@ -434,6 +485,8 @@ class Repo:
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
+        result.pop('recent_commits', None)
+        result.pop('last_commit_time', None)
         # profile data appears from -vv up (README, Data handling): -v reports the owner's rules only
         result['owner_profile'] = self.get_owner_json(include_pii=False)
 
@@ -454,6 +507,8 @@ class Repo:
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
+        result.pop('recent_commits', None)
+        result.pop('last_commit_time', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         risky_contributors_list = []
@@ -478,6 +533,8 @@ class Repo:
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
+        result.pop('recent_commits', None)
+        result.pop('last_commit_time', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         contributors_list = []
