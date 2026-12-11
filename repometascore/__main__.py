@@ -70,7 +70,7 @@ async def main():
     group_output.add_argument('--outputType', metavar='OUTPUT_TYPE', type=str, action='store',
                               choices=['human', 'json', 'sarif'], default='human',
                               help="'human' (default), 'json', or 'sarif' for GitHub code scanning; "
-                                   "SARIF results point at the lines of --urlfile")
+                                   "SARIF results point at the lines of --urlfile or --manifest")
     group_output.add_argument('--outputfile', metavar='OUTPUT_FILE', type=str, action='store',
                               help='path to output file')
     group_output.add_argument('-v', '--verbose', action='count', default=0)

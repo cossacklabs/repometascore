@@ -108,6 +108,7 @@ python3 -m repometascore --url https://github.com/yandex/yandex-tank --tokenfile
    | `--config FILE` | use your own configuration (see below) |
    | `--outputType json` | JSON instead of human-readable output |
    | `--outputType sarif` | SARIF 2.1.0 for GitHub code scanning and other CI tools (see [In CI](#in-ci)) |
+   | `--manifest FILE...` | scan the dependencies listed in `requirements*.txt`, `pyproject.toml`, `package.json`, `go.mod`, `Cargo.toml` or a CycloneDX/SPDX SBOM in JSON, instead of URLs |
    | `--fail-on LEVEL` | exit with code `3` when a repository scores `medium`, `high` or `ultra-high` or above |
    | `--ignore-file FILE` | findings you have reviewed and accepted (see [Accepting findings](#accepting-findings)); default `.repometascoreignore` when it exists |
    | `--outputfile FILE` | write the report to a file (created with mode `0600`) |
@@ -139,13 +140,13 @@ The `-v` output also explains the score: `score_breakdown` has the ratios averag
 
 ## In CI
 
-The repository is also a GitHub Action. List the repositories of your dependencies in a file, one URL per line, and add a workflow:
+The repository is also a GitHub Action. Point it at your manifests (or at an SBOM, or a file with one repository URL per line) and add a workflow:
 
 ```yaml
 name: Dependency risk
 on:
   pull_request:
-    paths: [dependencies.txt]
+    paths: [requirements.txt, package.json]
   schedule:
     - cron: '0 6 * * 1'   # weekly: dependencies change hands without a change on your side
 
@@ -162,13 +163,15 @@ jobs:
           persist-credentials: false
       - uses: cossacklabs/repometascore@<commit sha>   # pin a commit, as for any action
         with:
-          urlfile: dependencies.txt
+          manifest: requirements.txt package.json
           fail-on: high
 ```
 
-Findings appear in the repository's **Security → Code scanning** tab, each pointing at the line of `dependencies.txt` that lists the repository: a risky repository (warning from Medium, error from High), maintenance warnings (a transfer to a new owner or a release by a newcomer) and notes (single maintainer, inactive, archived), and repositories that could not be scanned. With `fail-on` the job also fails when a repository scores at that level or above, after the upload; a repository that cannot be scanned fails the job in any case. Other inputs: `upload: 'false'` to only write the report (`sarif-file`, default `repometascore.sarif`), `args` for more options such as `--clone-history`, and `token`. The job token is enough for public repositories; its rate limit is lower than a personal token's, so for many dependencies pass a token of a separate account.
+Findings appear in the repository's **Security → Code scanning** tab, each pointing at the manifest line that lists the dependency: a risky repository (warning from Medium, error from High), maintenance warnings (a transfer to a new owner or a release by a newcomer) and notes (single maintainer, inactive, archived), and repositories that could not be scanned. Dependencies for which no GitHub repository was found are notes too, so none is left out silently.
 
-The SARIF report has scores, counts and rule ids only, no names, emails or locations: code scanning alerts are visible to everyone who can see the repository's security tab. Outside GitHub, run `repometascore --urlfile dependencies.txt --outputType sarif --outputfile report.sarif --fail-on high` and hand the file to your CI's SARIF viewer. Exit codes: `0` clean, `1` a repository could not be scanned, `2` wrong arguments, `3` a repository scored at `--fail-on` or above (`3` also when another repository could not be scanned).
+Packages are resolved to repositories by the source link their registry lists: PyPI, npm and crates.io; Go module paths on GitHub (and `golang.org/x`, `gopkg.in`) need no lookup, and an SBOM's own VCS links are used as they are. npm aliases (`npm:name@range`) are looked up by the real name, and dependencies given as a GitHub repository are scanned as that repository; other URLs, paths and git references are skipped. The source link is what the package's author wrote in the registry and is not verified, so a package can name a repository it does not come from. A registry that cannot be asked fails the run (exit code `1`), as a repository that cannot be scanned does. TOML manifests need Python 3.11 or newer. With `fail-on` the job also fails when a repository scores at that level or above, after the upload; a repository that cannot be scanned fails the job in any case. Other inputs: `upload: 'false'` to only write the report (`sarif-file`, default `repometascore.sarif`), `args` for more options such as `--clone-history`, and `token`. The job token is enough for public repositories; its rate limit is lower than a personal token's, so for many dependencies pass a token of a separate account.
+
+The SARIF report has scores, counts and rule ids only, no names, emails or locations: code scanning alerts are visible to everyone who can see the repository's security tab. Outside GitHub, run `repometascore --manifest requirements.txt --outputType sarif --outputfile report.sarif --fail-on high` and hand the file to your CI's SARIF viewer. Exit codes: `0` clean, `1` a repository could not be scanned, `2` wrong arguments, `3` a repository scored at `--fail-on` or above (`3` also when another repository could not be scanned).
 
 ### Accepting findings
 
@@ -184,7 +187,7 @@ The rule is one of `risky-repository`, `maintenance-single_maintainer`, `mainten
 
 ## Data handling
 
-- **What is contacted.** Only the GitHub API (`api.github.com`), with your token. With `--twitter` (or `twitter_enabled`), also Twitter's web API: `api.twitter.com` for a guest token and `twitter.com` for the profile of each contributor who lists a Twitter handle (the handle is sent). With `--social-lookups` (or `social_lookups`), also the public APIs of Bluesky (`public.api.bsky.app`), DEV.to (`dev.to`), Hacker News (`hacker-news.firebaseio.com`) and Stack Overflow (`api.stackexchange.com`), for profiles the contributor links to; the handle from the link is sent to that service. With `--clone-history`, the repository is cloned from GitHub without file contents (`git clone --bare --filter=blob:none`, needs `git`) into a temporary directory that is deleted after reading the log. With `--infra-lookups`, the contributors' own email and blog domains (public mail providers such as gmail.com are skipped) are looked up in DNS through your system resolver, and the IPs of their mail servers in Team Cymru's DNS service (`origin.asn.cymru.com`). No whois lookups are made, and nothing is sent anywhere else.
+- **What is contacted.** Only the GitHub API (`api.github.com`), with your token. With `--twitter` (or `twitter_enabled`), also Twitter's web API: `api.twitter.com` for a guest token and `twitter.com` for the profile of each contributor who lists a Twitter handle (the handle is sent). With `--social-lookups` (or `social_lookups`), also the public APIs of Bluesky (`public.api.bsky.app`), DEV.to (`dev.to`), Hacker News (`hacker-news.firebaseio.com`) and Stack Overflow (`api.stackexchange.com`), for profiles the contributor links to; the handle from the link is sent to that service. With `--clone-history`, the repository is cloned from GitHub without file contents (`git clone --bare --filter=blob:none`, needs `git`) into a temporary directory that is deleted after reading the log. With `--infra-lookups`, the contributors' own email and blog domains (public mail providers such as gmail.com are skipped) are looked up in DNS through your system resolver, and the IPs of their mail servers in Team Cymru's DNS service (`origin.asn.cymru.com`). With `--manifest`, the names of the dependencies (nothing else) are sent to the registry of their ecosystem, `pypi.org`, `registry.npmjs.org` or `crates.io`, to find their repositories; names of private packages listed in a manifest are sent too, so leave internal manifests out or use a list of URLs. No whois lookups are made, and nothing is sent anywhere else.
 - **What is collected.** Public data of the repository's contributors: profile fields (name, location, bio, company, blog, Twitter handle), social accounts listed in the profile, public organizations' locations, and the author names, emails and messages of their commits in the scanned repository. It is kept in memory for the scan only. With `--cache FILE` GitHub responses, profiles included, are also kept in that file (mode `0600`) until you delete it.
 - **What is reported.** From `-vv` up the report has the collected profile data of risky contributors (with `-vvv`, of all contributors) and the value each rule matched. Add `--hide-pii` to leave names, emails, locations, bios, social links and matched values out, e.g. for a report that is shared further: it then has logins, profile URLs, commit counts, rule ids, triggers, weights and sources only. Commit messages are never output.
 - **Output file.** A new `--outputfile` is created readable by its owner only (mode `0600`).

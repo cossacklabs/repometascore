@@ -5,9 +5,14 @@ branding:
   color: blue
 
 inputs:
+  manifest:
+    description: Manifests or SBOMs to scan the dependencies of, separated by spaces or new lines (requirements*.txt, pyproject.toml, package.json, go.mod, Cargo.toml, CycloneDX or SPDX JSON); alerts point at their lines
+    required: false
+    default: ''
   urlfile:
-    description: File with the GitHub URLs of the repositories to scan, one per line; alerts point at its lines
-    required: true
+    description: Instead of manifest, a file with the GitHub URLs of the repositories to scan, one per line
+    required: false
+    default: ''
   fail-on:
     description: Fail the job when a repository scores at this level or above (medium, high, ultra-high); empty, scores never fail it. A repository that cannot be scanned always fails the job
     required: false
@@ -58,13 +63,24 @@ runs:
       env:
         GITHUB_TOKEN: ${{ inputs.token }}
         URLFILE: ${{ inputs.urlfile }}
+        MANIFEST: ${{ inputs.manifest }}
         SARIF_FILE: ${{ inputs.sarif-file }}
         FAIL_ON: ${{ inputs.fail-on }}
         IGNORE_FILE: ${{ inputs.ignore-file }}
         EXTRA_ARGS: ${{ inputs.args }}
       run: |
         set +e
-        args=(--urlfile "$URLFILE" --outputType sarif --outputfile "$SARIF_FILE")
+        if [ -n "$MANIFEST" ] && [ -n "$URLFILE" ]; then echo "::error::Set manifest or urlfile, not both"; exit 1; fi
+        if [ -n "$MANIFEST" ]; then
+          # shellcheck disable=SC2206
+          manifests=($MANIFEST)
+          args=(--manifest "${manifests[@]}")
+        elif [ -n "$URLFILE" ]; then
+          args=(--urlfile "$URLFILE")
+        else
+          echo "::error::Set manifest or urlfile"; exit 1
+        fi
+        args+=(--outputType sarif --outputfile "$SARIF_FILE")
         if [ -n "$FAIL_ON" ]; then args+=(--fail-on "$FAIL_ON"); fi
         if [ -n "$IGNORE_FILE" ]; then args+=(--ignore-file "$IGNORE_FILE"); fi
         # word splitting is wanted here: EXTRA_ARGS holds several options

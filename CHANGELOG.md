@@ -10,6 +10,10 @@ The tool and its rules have separate versions. A report names both (`tool_versio
   a repository handed over to another owner, the latest release published by a newcomer.
 - `--outputType sarif`, `--fail-on LEVEL` and a GitHub Action for code scanning.
 - Reports name the rules version and the tool version.
+- `.repometascoreignore` (`--ignore-file`) for accepted findings, with a reason and an
+  optional end date.
+- `--manifest` scans the dependencies of requirements*.txt, pyproject.toml, package.json,
+  go.mod, Cargo.toml or a CycloneDX/SPDX SBOM; the action takes a `manifest` input.
 
 ## Rules 2026.12.1
 
