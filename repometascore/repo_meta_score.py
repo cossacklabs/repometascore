@@ -277,6 +277,7 @@ class RepoMetaScore:
         repo_scan.maintenance = maintenance.summarize(
             info, releases, repo_scan.recent_commits, repo_scan.last_commit_time, time.time(),
             requested=requested, owner_created_at=owner_created_at,
+            first_commit_time=repo_scan.first_commit_time,
         )
 
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):

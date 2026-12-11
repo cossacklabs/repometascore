@@ -53,15 +53,63 @@ def transfer(requested: str, info: Dict, owner_created_at: Optional[str]) -> Opt
     return result or None
 
 
+NEWCOMER_SECONDS = 2 * YEAR_SECONDS
+
+
+def _time(value: str) -> Optional[float]:
+    try:
+        return datetime.datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
+    except (AttributeError, ValueError):
+        return None
+
+
+def latest_release(releases: List[Dict], first_commit_time: Optional[Dict[str, float]]) -> Optional[Dict]:
+    """Who published the newest release, and whether that is a newcomer: someone who published
+    none of the earlier releases listed and whose first commit in the repository is less than
+    two years older than the release, or who has no commits in it at all: the handover the xz
+    backdoor came through. Releases published by bots and without an author are left out.
+
+    `first_commit_time`: login (lower case) -> time of the first commit, from the contributor
+    statistics; None when there were none, then only 'no earlier releases by them' is known.
+    """
+    def author(release):
+        user = release.get('author') if isinstance(release.get('author'), dict) else {}
+        login = user.get('login') or ''
+        is_bot = user.get('type') == 'Bot' or login.lower().endswith('[bot]')
+        return '' if is_bot else login
+
+    published = [(r['published_at'], author(r), r) for r in releases
+                 if isinstance(r.get('published_at'), str) and author(r)]
+    if not published:
+        return None
+    published.sort(key=lambda item: item[0], reverse=True)
+    when, login, release = published[0]
+    earlier = sorted({a for _, a, _ in published[1:]}, key=str.lower)
+    first = (first_commit_time or {}).get(login.lower())
+    result = {
+        'tag': release.get('tag_name'),
+        'published': when[:10],
+        'author': login,
+        'author_first_commit': _date(first),
+        'earlier_release_authors': earlier,
+        'by_newcomer': False,
+    }
+    released = _time(when)
+    if earlier and login.lower() not in {a.lower() for a in earlier} and first_commit_time is not None:
+        result['by_newcomer'] = first is None or (released is not None and released - first < NEWCOMER_SECONDS)
+    return result
+
+
 def summarize(info: Dict, releases: List[Dict], recent_commits: Optional[Dict[str, float]],
               last_commit_time: Optional[float], now: float,
-              requested: str = '', owner_created_at: Optional[str] = None) -> Dict:
+              requested: str = '', owner_created_at: Optional[str] = None,
+              first_commit_time: Optional[Dict[str, float]] = None) -> Dict:
     """Maintenance summary of a repository.
 
     `recent_commits` are the commits of the last year per author login, from the contributor
     statistics; None when GitHub had no statistics, then the bus factor is unknown.
     `requested` is the owner/name that was scanned, `owner_created_at` the current owner's
-    account creation time; see transfer().
+    account creation time; see transfer(). `first_commit_time`: see latest_release().
     """
     published = sorted((r.get('published_at') for r in releases if r.get('published_at')), reverse=True)
     result = {
@@ -71,6 +119,7 @@ def summarize(info: Dict, releases: List[Dict], recent_commits: Optional[Dict[st
         'last_commit': _date(last_commit_time),
         'last_release': _date(published[0]) if published else None,
         'transfer': transfer(requested, info, owner_created_at),
+        'latest_release': latest_release(releases, first_commit_time),
         'flags': [],
     }
     if result['archived']:
@@ -83,4 +132,6 @@ def summarize(info: Dict, releases: List[Dict], recent_commits: Optional[Dict[st
             result['flags'].append('single_maintainer')
     if result['transfer']:
         result['flags'].append('transferred')
+    if result['latest_release'] and result['latest_release']['by_newcomer']:
+        result['flags'].append('release_by_newcomer')
     return result
