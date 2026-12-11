@@ -25,6 +25,8 @@ RULES = {
                                         'The newest release was published by someone who published none of the '
                                         'earlier releases and joined the project less than two years before.'),
     'scan-failed': ('Repository could not be scanned', 'The repository could not be scanned, see the message.'),
+    'dependency-not-resolved': ('Dependency without a known repository',
+                                'No GitHub repository was found for this dependency, so it was not scanned.'),
 }
 # warnings that need a look before updating; the others describe the state of the project
 MAINTENANCE_LEVELS = {'release_by_newcomer': 'warning', 'transferred': 'warning'}
@@ -99,11 +101,21 @@ def _repository_results(repo, location: Optional[Tuple[str, int]] = None) -> Ite
                           f"{name}: {RULES[rule_id][1]}", url, location)
 
 
+def unresolved_results(unresolved) -> Iterable[Dict]:
+    """Notes for dependencies from manifests that could not be scanned (registries.Resolution)."""
+    for resolution in unresolved:
+        dep = resolution.dependency
+        key = f"{dep.ecosystem}:{dep.name}"
+        yield _result('dependency-not-resolved', 'note', f"{dep.name} ({dep.ecosystem}): {resolution.reason}",
+                      key, (dep.path, dep.line))
+
+
 def to_sarif(results: Iterable[Tuple[object, Optional[Tuple[str, int]]]], version: str,
-             rules_version: Optional[str] = None, ignore=None) -> Dict:
+             rules_version: Optional[str] = None, ignore=None, unresolved=()) -> Dict:
     """`results`: (Repo or FailedScan, (file, line) where the URL was listed, or None).
     `rules_version`: rules_version of the configuration used, kept in the run's properties."""
     sarif_results = [r for repo, location in results for r in repository_results(repo, location, ignore)]
+    sarif_results += unresolved_results(unresolved)
     return {
         '$schema': SCHEMA,
         'version': '2.1.0',
