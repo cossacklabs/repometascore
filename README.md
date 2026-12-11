@@ -67,6 +67,8 @@ Every rule has a weight. For each contributor the hits are added up: strong hits
 
 The repository score is the mean of three shares: commits by risky contributors, lines they changed, and risky contributors among all contributors. If the owner is risky, the mean is multiplied by `1.5` and is at least `0.8`, because the owner decides what is merged and released. The result is shown in percent: `90` and above is "Ultra high", `80` "High", `40` "Medium", below that "Low". `-v` output shows the parts that went into the score.
 
+A low score can mean that the contributors are not risky, or that nothing is known about them. The report counts the contributors with nothing that places them: no rule fired, no location, company, blog or bio, and only public or GitHub noreply email addresses. `-v` shows how many there are and their share of commits, JSON has it as `unknown_share`, and when they made half of the commits or more, the text report warns that the score says little (SARIF does not carry it). An organization's location does not count as the person's, and a contributor whose data could not be fetched is not counted as unknown. They are not added to the score.
+
 
 ## Installation
 

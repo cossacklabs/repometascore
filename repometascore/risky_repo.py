@@ -9,6 +9,9 @@ from .maintenance import YEAR_SECONDS
 from .version import tool_version
 from .request_manager import RequestManager
 
+# from this share of commits by contributors with no trace, the short report warns
+UNKNOWN_WARNING_SHARE = 0.5
+
 
 class Repo:
     # Repo main info
@@ -71,6 +74,9 @@ class Repo:
         self.risky_deletions = int()
         self.risky_delta = int()
         self.risky_contributors_count = int()
+        # commits and contributors with nothing that places them (Contributor.has_no_trace)
+        self.unknown_commits = int()
+        self.unknown_contributors_count = int()
         self.contributors_list = []
         self.risky_contributors_list = []
         self.risky_author = None
@@ -215,8 +221,13 @@ class Repo:
         self.risky_contributors_count = 0
         self.risky_contributors_list.clear()
         self.risky_author = None
+        self.unknown_commits = 0
+        self.unknown_contributors_count = 0
 
         for contributor in self.contributors_list:
+            if contributor.has_no_trace():
+                self.unknown_commits += contributor.commits
+                self.unknown_contributors_count += 1
             if contributor.risk_rating < self.risk_boundary_value:
                 continue
             self.risky_commits += contributor.commits
@@ -288,6 +299,25 @@ class Repo:
         if self.delta <= 0:
             return 0
         return self.risky_delta / self.delta
+
+    def __unknown_ratio(self) -> float:
+        return self.unknown_commits / self.commits if self.commits > 0 else 0
+
+    def unknown_share(self) -> float:
+        """Share of commits by contributors with nothing that places them, 0..1."""
+        return round(self.__unknown_ratio(), 2)
+
+    def __get_unknown_line(self, detailed: bool) -> List[str]:
+        result = []
+        share = self.__unknown_ratio()
+        if detailed and self.unknown_contributors_count:
+            result.append(f"Unknown (not in the score): {self.unknown_contributors_count}/{self.contributors_count} "
+                          f"contributors, {share:.0%} of commits, have nothing that places them (no location, "
+                          f"company, blog, bio or own email domain)")
+        if share >= UNKNOWN_WARNING_SHARE:
+            result.append(f"Warning: {share:.0%} of commits are by contributors with nothing that places them, "
+                          f"so the score says little about this repository.")
+        return result
 
     def __get_contributors_ratio(self) -> float:
         if self.contributors_count <= 0:
@@ -425,6 +455,7 @@ class Repo:
         maintenance = self.__get_maintenance_line(detailed=False)
         if maintenance:
             result.append(maintenance)
+        result += self.__get_unknown_line(detailed=False)
         result += self.__get_ignored_lines()
         result += self.__get_incomplete_warning()
         return "\n".join(result)
@@ -467,6 +498,7 @@ class Repo:
         maintenance = self.__get_maintenance_line(detailed=True)
         if maintenance:
             result.append(maintenance)
+        result.extend(self.__get_unknown_line(detailed=True))
         result.append(f"Rules version {self.rules_version or 'not set (custom configuration)'}, "
                       f"repometascore {tool_version()}")
         result.append(f"Risky score: {risky_score}%")
@@ -498,6 +530,7 @@ class Repo:
             'verbal_score': verbal_score,
             'stats_unavailable': self.stats_unavailable,
             'maintenance_flags': self.maintenance_flags(),
+            'unknown_share': self.unknown_share(),
             'rules_version': self.rules_version,
             'tool_version': tool_version(),
             'ignored': self.ignored,
@@ -517,6 +550,8 @@ class Repo:
         result['social_exposure'] = self.get_social_summary()
         result['infrastructure'] = self.get_category_summary('infra')
         result['sanctions'] = self.get_category_summary('sanctions')
+        result['unknown_share'] = self.unknown_share()
+        result.pop('unknown_commits', None)   # weighted when recency weights are on; the share is what counts
         result.pop('risky_contributors_list', None)
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
@@ -541,6 +576,8 @@ class Repo:
         result['social_exposure'] = self.get_social_summary()
         result['infrastructure'] = self.get_category_summary('infra')
         result['sanctions'] = self.get_category_summary('sanctions')
+        result['unknown_share'] = self.unknown_share()
+        result.pop('unknown_commits', None)   # weighted when recency weights are on; the share is what counts
         result.pop('contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
@@ -568,6 +605,8 @@ class Repo:
         result['social_exposure'] = self.get_social_summary()
         result['infrastructure'] = self.get_category_summary('infra')
         result['sanctions'] = self.get_category_summary('sanctions')
+        result['unknown_share'] = self.unknown_share()
+        result.pop('unknown_commits', None)   # weighted when recency weights are on; the share is what counts
         result.pop('risky_contributors_list', None)
         result.pop('risky_author', None)
         result.pop('history', None)
