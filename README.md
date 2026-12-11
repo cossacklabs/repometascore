@@ -40,11 +40,26 @@ By default only the GitHub API is used. Everything that contacts another service
 | Commit time zones | most winter commits at `+03:00` (Moscow time all year) | weak | `--clone-history` |
 | Mail and DNS hosting | MX/NS of the person's own domains, ASN country of their mail servers | reported apart, not in the score | `--infra-lookups` |
 | Sanctions | domains of sanctioned organizations, from a snapshot you provide | reported apart, not in the score | `sanctions_snapshot` |
-| Maintenance | bus factor (the fewest people behind half of the last year's commits), last commit and release, archived | reported apart, not in the score | always |
+| Maintenance | bus factor (the fewest people behind half of the last year's commits), last commit and release, archived, handover to a new owner or a new release manager | reported apart, not in the score | always |
 
 Bots (`dependabot[bot]` and others) are left out of the scan.
 
-Maintenance is a different kind of risk: not who writes the code but how many people keep it going. A project with a bus factor of 1 depends on one account that can be lost, sold or handed over, and one that nobody has committed to for a year gets no fixes. The report warns about `single_maintainer`, `inactive` and `archived` (JSON: `maintenance` from `-v` up, `maintenance_flags` always). The bus factor comes from the commit statistics the scan reads anyway; the repository info and the ten newest releases cost two more requests. When GitHub has no statistics yet, the bus factor is unknown.
+Maintenance is a different kind of risk: not who writes the code but who controls it and how many people keep it going. The report warns, apart from the score (JSON: `maintenance` from `-v` up, `maintenance_flags` always), about:
+
+- `single_maintainer`: one person made at least half of the last year's commits (bus factor 1). The project depends on one account that can be lost, sold or handed over.
+- `inactive`: no commits in the last year, so no fixes either. `archived`: the owner archived the repository.
+- `transferred`: the repository changed owner. GitHub redirected the scanned URL to another owner, or the owner's account is younger than the repository. Users, stars and package names stay, the people who can push and release change.
+- `release_by_newcomer`: the newest release was published by someone who published none of the earlier releases and made their first commit in the repository less than two years before, or none at all.
+
+The last one is the pattern of the 2024 xz backdoor (CVE-2024-3094): a newcomer contributed for a while, new accounts pressed the long-time maintainer to hand the project over, and then the newcomer published the releases, two of which carried a backdoor for sshd hidden in test files and in the release tarball. A scan at the moment of such a handover reports, for example (made-up names and dates):
+
+```
+Maintenance (not in the score): bus factor 1 (2 contributor(s) committed in the last year), last commit in the week of 2023-03-12, last release 2023-03-18, release v2.4.0 published by newdev (first commit in the week of 2022-02-06; earlier releases by longtime). Warning: one person made most commits of the last year, the latest release was published by a newcomer
+```
+
+None of these flags means malice: projects change hands for good reasons all the time. They mark the moments worth a look before updating a dependency.
+
+The bus factor and first commits come from the commit statistics the scan reads anyway; the repository info and the ten newest releases cost two more requests. When GitHub has no statistics yet, the bus factor is unknown and no release is flagged.
 
 ### How the score is computed
 

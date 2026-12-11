@@ -251,11 +251,19 @@ class RepoMetaScore:
     # Bus factor, activity and archive state, from the contributor statistics already read
     # and the repository info and releases; a failed request leaves the summary out.
     async def __read_maintenance(self, repo_author, repo_name):
+        github_api = self.request_manager.github_api
         try:
-            return await asyncio.gather(
-                self.request_manager.github_api.get_repo_info(repo_author, repo_name),
-                self.request_manager.github_api.get_repo_releases(repo_author, repo_name),
+            info, releases = await asyncio.gather(
+                github_api.get_repo_info(repo_author, repo_name),
+                github_api.get_repo_releases(repo_author, repo_name),
             )
+            owner = info.get('owner') if isinstance(info.get('owner'), dict) else {}
+            owner_created_at = None
+            if owner.get('login'):
+                # cached for the run: the owner check reads the same profile
+                profile = await github_api.get_user_profile_info(github_api.user_api_url(owner['login']))
+                owner_created_at = profile.get('created_at') if isinstance(profile, dict) else None
+            return info, releases, f"{repo_author}/{repo_name}", owner_created_at
         except Exception as exception:
             # returned, not raised: the task may finish after a scan that failed for another reason
             return exception
@@ -265,9 +273,11 @@ class RepoMetaScore:
         if isinstance(result, Exception):
             repo_scan.add_error('maintenance', result)
             return
-        info, releases = result
+        info, releases, requested, owner_created_at = result
         repo_scan.maintenance = maintenance.summarize(
-            info, releases, repo_scan.recent_commits, repo_scan.last_commit_time, time.time()
+            info, releases, repo_scan.recent_commits, repo_scan.last_commit_time, time.time(),
+            requested=requested, owner_created_at=owner_created_at,
+            first_commit_time=repo_scan.first_commit_time,
         )
 
     async def __check_and_fill_contributor(self, repo_scan: Repo, contributor: Contributor):

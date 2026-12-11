@@ -84,6 +84,8 @@ class Repo:
         # contributor statistics; recent_commits stays None when GitHub had no statistics
         self.recent_commits = None
         self.last_commit_time = None
+        # login (lower case) -> time of the first week with commits, from the same statistics
+        self.first_commit_time = None
         # see maintenance.summarize; reported apart from the score
         self.maintenance = None
         if not config:
@@ -160,6 +162,7 @@ class Repo:
                 self.repo_author, self.repo_name
             )
             self.recent_commits = {}
+            self.first_commit_time = {}
         except StatsUnavailable as exception:
             self.stats_unavailable = True
             self.add_error('stats', exception)
@@ -186,6 +189,9 @@ class Repo:
                     if week.get('w', 0) >= now - YEAR_SECONDS:
                         login = contributor_obj.login
                         self.recent_commits[login] = self.recent_commits.get(login, 0) + week['c']
+                    key = contributor_obj.login.lower()
+                    self.first_commit_time[key] = min(self.first_commit_time.get(key, week.get('w', 0)),
+                                                      week.get('w', 0))
                 weight = self.week_weight(week.get('w', 0), now)
                 contributor_obj.commits += week['c'] * weight
                 contributor_obj.additions += week['a'] * weight
@@ -362,6 +368,8 @@ class Repo:
         'archived': 'archived',
         'inactive': 'no commits in the last year',
         'single_maintainer': 'one person made most commits of the last year',
+        'transferred': 'handed over to another owner',
+        'release_by_newcomer': 'the latest release was published by a newcomer',
     }
 
     def maintenance_flags(self) -> List[str]:
@@ -382,6 +390,18 @@ class Repo:
         # statistics count commits per week: the date is the Sunday the week starts on
         parts.append(f"last commit in the week of {m['last_commit']}" if m['last_commit'] else "last commit unknown")
         parts.append(f"last release {m['last_release'] or 'none'}")
+        release = m.get('latest_release') or {}
+        if release.get('by_newcomer'):
+            first = (f"in the week of {release['author_first_commit']}" if release['author_first_commit']
+                     else 'none in the repository')
+            parts.append(f"release {release['tag']} published by {release['author']} "
+                         f"(first commit {first}; earlier releases by {', '.join(release['earlier_release_authors'])})")
+        transfer = m.get('transfer') or {}
+        if transfer.get('moved_from'):
+            parts.append(f"moved from {transfer['moved_from']} to {transfer['current']}")
+        if transfer.get('owner_newer_than_repository'):
+            parts.append(f"owner account created {transfer['owner_created']}, "
+                         f"after the repository ({transfer['repository_created']})")
         line = "Maintenance (not in the score): " + ', '.join(parts)
         return line + (f". Warning: {flags}" if flags else '')
 
@@ -487,6 +507,7 @@ class Repo:
         result.pop('history', None)
         result.pop('recent_commits', None)
         result.pop('last_commit_time', None)
+        result.pop('first_commit_time', None)
         # profile data appears from -vv up (README, Data handling): -v reports the owner's rules only
         result['owner_profile'] = self.get_owner_json(include_pii=False)
 
@@ -509,6 +530,7 @@ class Repo:
         result.pop('history', None)
         result.pop('recent_commits', None)
         result.pop('last_commit_time', None)
+        result.pop('first_commit_time', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         risky_contributors_list = []
@@ -535,6 +557,7 @@ class Repo:
         result.pop('history', None)
         result.pop('recent_commits', None)
         result.pop('last_commit_time', None)
+        result.pop('first_commit_time', None)
         result['owner_profile'] = self.get_owner_json(include_pii)
 
         contributors_list = []
