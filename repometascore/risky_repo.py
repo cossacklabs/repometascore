@@ -362,6 +362,7 @@ class Repo:
         'archived': 'archived',
         'inactive': 'no commits in the last year',
         'single_maintainer': 'one person made most commits of the last year',
+        'transferred': 'handed over to another owner',
     }
 
     def maintenance_flags(self) -> List[str]:
@@ -382,6 +383,12 @@ class Repo:
         # statistics count commits per week: the date is the Sunday the week starts on
         parts.append(f"last commit in the week of {m['last_commit']}" if m['last_commit'] else "last commit unknown")
         parts.append(f"last release {m['last_release'] or 'none'}")
+        transfer = m.get('transfer') or {}
+        if transfer.get('moved_from'):
+            parts.append(f"moved from {transfer['moved_from']} to {transfer['current']}")
+        if transfer.get('owner_newer_than_repository'):
+            parts.append(f"owner account created {transfer['owner_created']}, "
+                         f"after the repository ({transfer['repository_created']})")
         line = "Maintenance (not in the score): " + ', '.join(parts)
         return line + (f". Warning: {flags}" if flags else '')
 

@@ -51,7 +51,7 @@ def test_summary_of_a_single_maintainer_project():
                                               {'published_at': '2026-11-30T10:00:00Z'}, {}],
                         {'alice': 30, 'bob': 2}, NOW - 86400, NOW)
     assert summary == {'archived': False, 'bus_factor': 1, 'active_contributors': 2,
-                       'last_commit': '2027-01-14', 'last_release': '2026-11-30',
+                       'last_commit': '2027-01-14', 'last_release': '2026-11-30', 'transfer': None,
                        'flags': ['single_maintainer']}
 
 
@@ -137,3 +137,42 @@ def test_healthy_or_unknown_maintenance_adds_no_warning():
     unknown = _repo(None)
     assert 'Maintenance' not in unknown.get_verbose_output(verbose_level=1)
     assert unknown.get_verbose_output(verbose_level=0, output_type='json')['maintenance_flags'] == []
+
+
+from repometascore.maintenance import transfer  # noqa: E402
+
+
+def test_moved_to_another_owner_is_a_transfer_but_a_rename_is_not():
+    assert transfer('encode/starlette', {'full_name': 'Kludex/starlette'}, None) == {
+        'moved_from': 'encode/starlette', 'current': 'Kludex/starlette'}
+    assert transfer('acme/old-name', {'full_name': 'acme/new-name'}, None) is None
+    assert transfer('Acme/widget', {'full_name': 'acme/widget'}, None) is None
+
+
+def test_owner_younger_than_repository_is_a_transfer_whatever_url_was_scanned():
+    info = {'full_name': 'neworg/widget', 'created_at': '2015-03-01T00:00:00Z'}
+    assert transfer('neworg/widget', info, '2023-06-10T00:00:00Z') == {
+        'owner_newer_than_repository': True, 'repository_created': '2015-03-01', 'owner_created': '2023-06-10'}
+    assert transfer('neworg/widget', info, '2010-01-01T00:00:00Z') is None
+    assert transfer('neworg/widget', info, None) is None
+
+
+def test_transfer_is_flagged_and_explained():
+    summary = summarize({'full_name': 'Kludex/starlette'}, [], {'a': 5, 'b': 5, 'c': 5}, NOW, NOW,
+                        requested='encode/starlette')
+    assert summary['flags'] == ['transferred']
+    text = _repo(summary).get_verbose_output(verbose_level=1)
+    assert 'moved from encode/starlette to Kludex/starlette. Warning: handed over to another owner' in text
+
+
+async def test_scan_reads_owner_age(scanner):
+    from tests.test_scan import REPO, mock_repo
+    with aioresponses() as m:
+        m.get(re.compile(rf'(?i){API}/repos/{REPO}$'), repeat=True, payload={
+            'full_name': REPO, 'created_at': '2015-03-01T00:00:00Z', 'owner': {'login': 'acme'}})
+        m.get(f'{API}/users/acme', repeat=True, payload={
+            'login': 'acme', 'type': 'Organization', 'created_at': '2023-06-10T00:00:00Z'})
+        mock_repo(m, {'alice': {}})
+        [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
+    assert repo.maintenance['transfer']['owner_created'] == '2023-06-10'
+    assert 'transferred' in repo.maintenance['flags'] and repo.get_errors() == []

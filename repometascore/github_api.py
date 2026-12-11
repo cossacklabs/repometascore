@@ -417,7 +417,7 @@ class GithubAPI(AbstractAPI):
     GRAPHQL_BATCH = 50
     # the GraphQL `email` field needs one of these scopes, REST shows a public email without any
     EMAIL_SCOPES = {'user', 'read:user', 'user:email'}
-    GRAPHQL_PROFILE_FIELDS = 'login name location email company websiteUrl bio twitterUsername'
+    GRAPHQL_PROFILE_FIELDS = 'login name location email company websiteUrl bio twitterUsername createdAt'
     GRAPHQL_ORG_FIELDS = ('organizations(first: 100) { totalCount nodes { location } } '
                           'socialAccounts(first: 100) { totalCount nodes { url } }')
 
@@ -484,6 +484,7 @@ class GithubAPI(AbstractAPI):
                 'name': user.get('name'),
                 'location': user.get('location'),
                 'email': user.get('email') or None,
+                'created_at': user.get('createdAt'),
                 'company': user.get('company'),
                 'blog': user.get('websiteUrl') or '',
                 'bio': user.get('bio'),
