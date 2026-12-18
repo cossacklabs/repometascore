@@ -45,3 +45,18 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.ruff]
+# run with `uvx ruff@0.17.8 check .`, the version CI uses
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+# zip() pairs lists built to the same length: asyncio.gather results with their inputs,
+# scan results with their locations
+ignore = ["B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"repometascore/__init__.py" = ["F401"]   # the package's public names
+"tests/*" = ["F811"]                      # pytest fixtures imported from other test modules

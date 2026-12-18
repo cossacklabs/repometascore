@@ -30,10 +30,10 @@ async def _run(*args: str, timeout: float) -> bytes:
     )
     try:
         stdout, stderr = await asyncio.wait_for(process.communicate(), timeout)
-    except asyncio.TimeoutError:
+    except asyncio.TimeoutError as error:
         process.kill()
         await process.wait()
-        raise CloneFailed(f"{args[1]} timed out after {timeout:.0f} s")
+        raise CloneFailed(f"{args[1]} timed out after {timeout:.0f} s") from error
     if process.returncode != 0:
         message = stderr.decode('utf-8', 'replace').strip().splitlines()
         raise CloneFailed(f"git {args[1]} failed: {message[-1] if message else process.returncode}")

@@ -230,7 +230,7 @@ class Contributor:
         candidates = set(self.social_links) | {self.blog} | {link for bio in self.bio for link in find_links(bio)}
         links = sorted(link for link in candidates if link and providers.match(link))
         results = await asyncio.gather(*(providers.lookup(link) for link in links), return_exceptions=True)
-        for link, result in zip(links, results):
+        for result in results:
             if isinstance(result, Exception):
                 self.add_error('linked_profiles', result)
                 continue
@@ -340,7 +340,7 @@ class Contributor:
                 }
             except KeyError:
                 # Current twitter account does not exists
-                # Example: https://twitter.com/1anisim
+                # Example: https://twitter.com/<an account that does not exist>
                 # Response example:
                 # { "data" : {} }
                 continue

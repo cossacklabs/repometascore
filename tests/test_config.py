@@ -51,7 +51,9 @@ def test_triggers_are_lowercase():
 
 def test_triggers_have_no_stray_whitespace():
     # a single leading/trailing space is allowed: substring rules use it as a word boundary (' ru ')
-    assert [(rule['id'], t) for rule, t in all_triggers() if not t.strip() or '  ' in t or any(c in t for c in '\t\r\n')] == []
+    stray = [(rule['id'], t) for rule, t in all_triggers()
+             if not t.strip() or '  ' in t or any(c in t for c in '\t\r\n')]
+    assert stray == []
 
 
 # Short strong triggers match inside unrelated words and acronyms. They are listed here so
@@ -75,6 +77,8 @@ def test_short_strong_triggers_are_known():
     new = [
         (rule['id'], t) for rule, t in all_triggers()
         # domain rules compare whole labels, a short zone like 'ru' cannot match inside a word
-        if rule['risk_value'] >= 0.5 and rule['type'] != 'Ambiguous' and rule.get('match') not in ('domain', 'country') and len(t.strip()) < 4 and t.strip() not in KNOWN_SHORT_STRONG.get(rule['id'], ())
+        if rule['risk_value'] >= 0.5 and rule['type'] != 'Ambiguous'
+        and rule.get('match') not in ('domain', 'country')
+        and len(t.strip()) < 4 and t.strip() not in KNOWN_SHORT_STRONG.get(rule['id'], ())
     ]
     assert new == [], "short strong trigger: add it to KNOWN_SHORT_STRONG only if it cannot collide with common words"

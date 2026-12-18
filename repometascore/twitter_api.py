@@ -88,66 +88,6 @@ class TwitterAPI(AbstractAPI):
     # `screen_name` as twitter username
     # `withSafetyModeUserFields` as boolean. Idk, maybe it has some ties with NSFW content. Can't spot the difference
     # `withSuperFollowsUserFields` as boolean. That field shows if Twitter account has paid content in it.
-    # Response structure with data, that would be informational for us:
-    # Response type: json
-    # Next is a stripped example of json structure only with fields, that can potentially
-    # be interesting for us. Anyway not all fields are using in our processing
-    # {
-    #    "data":{
-    #       "user":{
-    #          "result":{
-    #             "__typename":"User",
-    #             "id":"VXNlcjo4MzE3MTUzNjMyMzAzNTU0NTY=",
-    #             "rest_id":"831715363230355456",
-    #             "legacy":{
-    #                "created_at":"Wed Feb 15 04:02:49 +0000 2017",
-    #                "default_profile":false,
-    #                "default_profile_image":false,
-    #                "description":"나는야 장난기 넘치는, 20+n살 먹은 예측불가 토끼라구요!☆\n// \uD83C\uDFC6 칭호: '보급형 알쓸신잡' 보유
-    #                중\n// \uD83D\uDC64 ENFP-T\n// \uD83C\uDF10 한국어, English\n// \uD83D\uDCDE 디코 서버 '토끼와 악동들' 운영
-    #                중\n// \uD83D\uDC8F @pudding1221\uD83D\uDC95",
-    #                "entities":{
-    #                   "description":{
-    #                      "urls":[
-    #
-    #                      ]
-    #                   },
-    #                   "url":{
-    #                      "urls":[
-    #                         {
-    #                            "display_url":"youtube.com/channel/UCO8cY…",
-    #                            "expanded_url":"https://www.youtube.com/channel/UCO8cYD3Gpey5SfpDZ70nWeQ",
-    #                            "url":"https://t.co/3HmpKQgD7e",
-    #                            "indices":[
-    #                               0,
-    #                               23
-    #                            ]
-    #                         }
-    #                      ]
-    #                   }
-    #                },
-    #                "location":"예쁜 말이 필요하시거나 사는게 힘들다면 디엠주세요 :D",
-    #                "name":"악동분홍토끼",
-    #                "screen_name":"pinkrabbit412",
-    #                "url":"https://t.co/3HmpKQgD7e",
-    #             },
-    #             "professional":{
-    #                "rest_id":"1455912413190971405",
-    #                "professional_type":"Creator",
-    #                "category":[
-    #                   {
-    #                      "id":959,
-    #                      "name":"Gamer"
-    #                   }
-    #                ]
-    #             },
-    #             "legacy_extended_profile":{
-    #                 Sometimes data as birthday can present here
-    #             }
-    #          }
-    #       }
-    #    }
-    # }
     # more info about this twitter graphql API:
     # https://stackoverflow.com/questions/65502651/graphql-value-in-twitter-api
     async def get_twitter_account_info(self, twitter_username) -> Dict:

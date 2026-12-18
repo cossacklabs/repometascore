@@ -301,6 +301,7 @@ To work on the code, install the dev dependencies and run the tests with [uv](ht
 ```
 uv sync
 uv run pytest
+uvx ruff@0.17.8 check .
 ```
 
 When you change the rules in `config.json`, check how they do on the labelled profiles in `tests/fixtures/labelled_profiles.json` (synthetic, hand-labelled):

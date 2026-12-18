@@ -114,7 +114,8 @@ class HackerNews(Provider):
         return f"https://news.ycombinator.com/user?id={user_id}"
 
     def parse(self, body):
-        return {'name': None, 'bio': _strip_html(body) if isinstance(body, str) else None, 'location': None, 'links': []}
+        bio = _strip_html(body) if isinstance(body, str) else None
+        return {'name': None, 'bio': bio, 'location': None, 'links': []}
 
 
 class StackOverflow(Provider):
