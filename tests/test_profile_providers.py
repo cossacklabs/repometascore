@@ -61,8 +61,17 @@ async def test_redirects_are_not_followed():
     assert result is None and len(urls) == 1
 
 
+PROFILE = '{"name": "A", "location": "Kazan"}'
+
+
+async def test_answer_up_to_the_limit_is_read():
+    result, _ = await lookup('https://dev.to/alice', body=PROFILE.ljust(MAX_RESPONSE_BYTES))
+    assert result['location'] == 'Kazan'
+
+
 async def test_oversized_answer_is_dropped():
-    result, _ = await lookup('https://dev.to/alice', body='{"name": "' + 'a' * MAX_RESPONSE_BYTES + '"}')
+    # still valid JSON when cut at the limit, so only the size check can drop it
+    result, _ = await lookup('https://dev.to/alice', body=PROFILE.ljust(MAX_RESPONSE_BYTES + 1))
     assert result is None
 
 
