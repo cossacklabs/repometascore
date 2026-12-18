@@ -9,6 +9,35 @@ from repometascore.github_api import GithubAPI
 DEFAULT_CONFIG = os.path.join(os.path.dirname(__file__), '..', 'repometascore', 'data', 'config.json')
 
 
+def _let_aioresponses_build_responses():
+    """aioresponses 0.7.9, the newest, does not work with aiohttp 3.14 as it is:
+    - it builds ClientResponse without the `stream_writer` argument 3.14 requires; a mocked
+      response sends nothing, so its writer only reports that no bytes went out;
+    - it feeds the whole body into a stream with a 64 KiB limit, and 3.14 then asks the
+      connection, which a mock does not have, to pause reading; the limit is raised."""
+    import inspect
+    from types import SimpleNamespace
+
+    import aioresponses.core
+    from aiohttp import ClientResponse, StreamReader
+    from aiohttp.client_proto import ResponseHandler
+    if 'stream_writer' not in inspect.signature(ClientResponse.__init__).parameters:
+        return
+
+    def stream_reader_factory(loop=None):
+        return StreamReader(ResponseHandler(loop=loop), limit=2 ** 24, loop=loop)
+    aioresponses.core.stream_reader_factory = stream_reader_factory
+
+    class MockedResponse(ClientResponse):
+        def __init__(self, *args, stream_writer=None, **kwargs):
+            super().__init__(*args, stream_writer=stream_writer or SimpleNamespace(output_size=0), **kwargs)
+
+    aioresponses.core.ClientResponse = MockedResponse
+
+
+_let_aioresponses_build_responses()
+
+
 @pytest.fixture(autouse=True)
 def no_backoff(monkeypatch):
     """Retries and rate-limit waits must not sleep in tests; waits are recorded in `sleeps`."""
