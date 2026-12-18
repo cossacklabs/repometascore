@@ -1,0 +1,19 @@
+# Updates for the actions in .github/workflows (pinned by commit) and the uv lock file,
+# grouped into one pull request per ecosystem a month.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
