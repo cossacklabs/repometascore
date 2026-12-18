@@ -340,7 +340,7 @@ class Contributor:
                 }
             except KeyError:
                 # Current twitter account does not exists
-                # Example: https://twitter.com/1anisim
+                # Example: https://twitter.com/<an account that does not exist>
                 # Response example:
                 # { "data" : {} }
                 continue
