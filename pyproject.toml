@@ -14,7 +14,7 @@ authors = [
 ]
 urls = { Homepage = "https://github.com/cossacklabs/repometascore", Bug_Tracker = "https://github.com/cossacklabs/repometascore/issues" }
 dependencies = [
-  "aiohttp~=3.11.14",
+  "aiohttp>=3.14.4,<4",
 ]
 classifiers = [
   "Programming Language :: Python :: 3",
