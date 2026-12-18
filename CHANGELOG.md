@@ -6,6 +6,8 @@ The tool and its rules have separate versions. A report names both (`tool_versio
 ## Unreleased
 
 ### Tool
+- Needs aiohttp 3.14.4 or newer: no published advisory affects it, while the 3.11.14 in the
+  lock file was yanked and is affected by 50 advisories, 13 of them rated high.
 - Maintenance signals, apart from the score: bus factor, inactive and archived projects,
   a repository handed over to another owner, the latest release published by a newcomer.
 - `--outputType sarif`, `--fail-on LEVEL` and a GitHub Action for code scanning.
