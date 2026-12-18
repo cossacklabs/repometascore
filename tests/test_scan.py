@@ -6,7 +6,6 @@ import pytest
 from aioresponses import aioresponses
 
 from repometascore.repo_meta_score import RepoMetaScore
-from tests.conftest import DEFAULT_CONFIG
 
 API = 'https://api.github.com'
 REPO = 'acme/widget'
@@ -354,7 +353,8 @@ async def test_risky_owner_sets_a_minimum_score(scanner):
 
 async def test_owner_organization_name_is_matched_as_a_company(scanner):
     with aioresponses() as m:
-        m.get(f'{API}/users/acme', payload={**user('acme'), 'login': 'avito-tech', 'type': 'Organization', 'name': 'Avito'})
+        m.get(f'{API}/users/acme',
+              payload={**user('acme'), 'login': 'avito-tech', 'type': 'Organization', 'name': 'Avito'})
         mock_repo(m, {'alice': {'location': 'Berlin'}})
         [(ok, repo)] = await scanner.scan_repos([f'https://github.com/{REPO}'])
     found = [(r.rule_id, r.trigger) for r in repo.owner_profile.triggered_rules if r.rule_id == 'company.strong']

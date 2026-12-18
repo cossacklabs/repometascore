@@ -3,7 +3,7 @@ import pytest
 from aioresponses import aioresponses
 
 from repometascore.infrastructure import Infrastructure, own_domains
-from tests.test_scan import API, REPO, mock_repo
+from tests.test_scan import REPO, mock_repo
 
 DNS = {
     ('bobmail.org', 'MX'): ['mx.yandex.net'],

@@ -57,7 +57,7 @@ async def scenario_1():
         add_after_5sec_sleep(cache, 7),
         add_after_5sec_sleep(cache, 8),
     ]
-    tasks_results = await asyncio.gather(*tasks)
+    await asyncio.gather(*tasks)
 
 
 async def scenario_2():
@@ -74,7 +74,7 @@ async def scenario_2():
         add_after_5sec_sleep(cache, 7),
         add_after_5sec_sleep(cache, 8),
     ]
-    tasks_results = await asyncio.gather(*tasks)
+    await asyncio.gather(*tasks)
 
 
 async def scenario_3():
@@ -91,7 +91,7 @@ async def scenario_3():
         add_after_5sec_sleep(cache, 7),
         add_after_5sec_sleep(cache, 8),
     ]
-    tasks_results = await asyncio.gather(*tasks)
+    await asyncio.gather(*tasks)
 
 
 async def scenario_4():
@@ -108,7 +108,7 @@ async def scenario_4():
         add_after_5sec_sleep(cache, 7),
         add_after_5sec_sleep(cache, 8),
     ]
-    tasks_results = await asyncio.gather(*tasks)
+    await asyncio.gather(*tasks)
 
 
 async def scenario_5():
@@ -125,7 +125,7 @@ async def scenario_5():
         add_after_5sec_sleep(cache, 7),
         add_after_5sec_sleep(cache, 8),
     ]
-    tasks_results = await asyncio.gather(*tasks)
+    await asyncio.gather(*tasks)
 
 
 async def main():

@@ -108,8 +108,8 @@ async def main():
                     line = line.strip()
                     if line:
                         git_tokens.append(line.strip())
-        except FileNotFoundError:
-            raise Exception("Wrong token file has been provided!")
+        except FileNotFoundError as error:
+            raise Exception("Wrong token file has been provided!") from error
     elif os.environ.get('GITHUB_TOKEN'):
         git_tokens.append(os.environ['GITHUB_TOKEN'].strip())
 
@@ -136,8 +136,8 @@ async def main():
                     if line:
                         args.url.append(line.strip())
                         url_locations.append((args.urlfile, number))
-        except FileNotFoundError:
-            raise Exception("Wrong file with urls has been provided!")
+        except FileNotFoundError as error:
+            raise Exception("Wrong file with urls has been provided!") from error
     unresolved = []
     if args.manifest:
         try:
@@ -203,7 +203,7 @@ async def main():
             else:
                 print(json.dumps(sarif, indent=2))
             repos_result_list = []
-        for is_success, repoResult in repos_result_list:
+        for _, repoResult in repos_result_list:
             repo_output = repoResult.get_verbose_output(verbose_level=args.verbose, output_type=args.outputType,
                                                        include_pii=not args.hide_pii)
             if args.outputType == 'human':

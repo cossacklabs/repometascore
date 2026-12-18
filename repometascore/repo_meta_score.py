@@ -140,8 +140,8 @@ class RepoMetaScore:
         try:
             with open(config_file) as file:
                 self.config = json.load(file)
-        except FileNotFoundError:
-            raise Exception("Wrong config file has been provided!")
+        except FileNotFoundError as error:
+            raise Exception("Wrong config file has been provided!") from error
 
     async def scan_repo(self, repo_url) -> Tuple[bool, Repo]:
         if not await self.request_manager.initialize_tokens():
